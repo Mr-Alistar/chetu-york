@@ -41,10 +41,23 @@ function buildRoadMesh(feature: RoadFeature): THREE.Mesh | null {
   });
 
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.y = 0.01;
+  // Dos calles que se cruzan (p. ej. en una intersección real) quedarían
+  // exactamente a la misma altura y el GPU parpadearía entre cuál dibujar
+  // encima (z-fighting); un offset mínimo y determinístico por id lo evita.
+  const baseY = feature.roadKind === "avenue" ? 0.015 : 0.01;
+  mesh.position.y = baseY + hashIdToOffset(feature.id);
   mesh.receiveShadow = true;
   mesh.name = `Road_${feature.id}`;
   return mesh;
+}
+
+/** Offset vertical pequeño y determinístico (0 a ~4mm) a partir del hash del id. */
+function hashIdToOffset(id: string): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return (hash % 40) * 0.0001;
 }
 
 /** Genera una franja (ribbon) plana a lo largo de una polilínea en XZ. */
