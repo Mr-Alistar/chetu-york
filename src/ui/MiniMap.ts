@@ -48,6 +48,8 @@ export class MiniMap {
   /** Desplazamiento manual (metros) respecto al jugador, solo en modo expandido. */
   private panX = 0;
   private panZ = 0;
+  /** Rango visible actual (metros), ajustable con la rueda del mouse. */
+  private zoomRangeMeters = MINIMAP_CONFIG.rangeMeters;
 
   private playerX = 0;
   private playerZ = 0;
@@ -73,6 +75,7 @@ export class MiniMap {
     this.resizeCanvas();
     this.canvas.addEventListener("click", this.handleClick);
     this.canvas.addEventListener("mousedown", this.handleMouseDown);
+    this.canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     window.addEventListener("mousemove", this.handleMouseMove);
     window.addEventListener("mouseup", this.handleMouseUp);
   }
@@ -134,7 +137,7 @@ export class MiniMap {
   }
 
   private get rangeMeters(): number {
-    return this.expanded ? MINIMAP_CONFIG.expandedRangeMeters : MINIMAP_CONFIG.rangeMeters;
+    return this.zoomRangeMeters;
   }
 
   private get centerX(): number {
@@ -288,6 +291,7 @@ export class MiniMap {
     this.expanded = true;
     this.panX = 0;
     this.panZ = 0;
+    this.zoomRangeMeters = MINIMAP_CONFIG.expandedRangeMeters;
     this.canvas.classList.add("minimap--expanded");
     this.backdrop.classList.add("minimap-backdrop--visible");
     this.resizeCanvas();
@@ -297,6 +301,7 @@ export class MiniMap {
     this.expanded = false;
     this.panX = 0;
     this.panZ = 0;
+    this.zoomRangeMeters = MINIMAP_CONFIG.rangeMeters;
     this.canvas.classList.remove("minimap--expanded");
     this.backdrop.classList.remove("minimap-backdrop--visible");
     this.resizeCanvas();
@@ -337,6 +342,30 @@ export class MiniMap {
     this.panZ -= deltaY / scale;
   };
 
+  /** Rueda del mouse: acerca/aleja. En modo expandido mantiene fijo el punto bajo el cursor. */
+  private readonly handleWheel = (event: WheelEvent): void => {
+    event.preventDefault();
+
+    const rect = this.canvas.getBoundingClientRect();
+    const canvasX = ((event.clientX - rect.left) / rect.width) * this.canvas.width;
+    const canvasY = ((event.clientY - rect.top) / rect.height) * this.canvas.height;
+    const worldBefore = this.expanded ? this.toWorldPoint(canvasX, canvasY) : null;
+
+    const factor = event.deltaY > 0 ? MINIMAP_CONFIG.zoomStep : 1 / MINIMAP_CONFIG.zoomStep;
+    this.zoomRangeMeters = clamp(
+      this.zoomRangeMeters * factor,
+      MINIMAP_CONFIG.minRangeMeters,
+      MINIMAP_CONFIG.maxRangeMeters,
+    );
+
+    if (worldBefore) {
+      // Vuelve a centrar para que el punto bajo el cursor no "salte".
+      const worldAfter = this.toWorldPoint(canvasX, canvasY);
+      this.panX += worldBefore.x - worldAfter.x;
+      this.panZ += worldBefore.z - worldAfter.z;
+    }
+  };
+
   private readonly handleMouseUp = (): void => {
     // Deja un cuadro para que `click` (que dispara justo después) vea el
     // valor correcto de `dragging` y no teletransporte/cierre por accidente.
@@ -362,4 +391,8 @@ function boundsOf(points: LocalPoint[]): Bounds {
 
 function intersects(a: Bounds, b: Bounds): boolean {
   return a.minX <= b.maxX && a.maxX >= b.minX && a.minZ <= b.maxZ && a.maxZ >= b.minZ;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }

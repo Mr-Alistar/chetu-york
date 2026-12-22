@@ -96,6 +96,11 @@ export const MINIMAP_CONFIG = {
   rangeMeters: 160,
   /** Igual, pero en la vista expandida (se ve más área, más en detalle). */
   expandedRangeMeters: 420,
+  /** Límites de zoom (rueda del mouse) para el rango visible, en metros. */
+  minRangeMeters: 40,
+  maxRangeMeters: 1500,
+  /** Cuánto cambia el rango por cada "tick" de la rueda del mouse. */
+  zoomStep: 1.15,
   backgroundColor: "#e8e2d4",
   waterColor: "#2f8fae",
   roadColor: "#5b564c",
