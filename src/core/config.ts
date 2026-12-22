@@ -122,4 +122,40 @@ export const MINIMAP_CONFIG = {
   labelFont: "11px 'Segoe UI', system-ui, sans-serif",
   /** Los nombres de calle solo se dibujan con zoom igual o mayor a este (rango menor = más zoom). */
   labelMaxRangeMeters: 140,
+  /** Radio (px) del punto que representa un bloque construido en el minimapa. */
+  blockDotRadiusPx: 3,
+};
+
+/**
+ * Multijugador LAN: un servidor WebSocket aparte (`npm run server`) retransmite
+ * posiciones de jugadores y bloques construidos entre todos los conectados.
+ * El cliente se conecta usando el mismo host con el que se cargó la página
+ * (`location.hostname`), así que sirve igual en localhost y en la IP local.
+ */
+export const NETWORK_CONFIG = {
+  port: 8787,
+  /** Cada cuánto se envía la posición propia al servidor (segundos). */
+  stateSendIntervalSeconds: 0.1,
+  /** Qué tan rápido se suaviza (lerp) la posición de otros jugadores. */
+  remoteLerpFactor: 0.25,
+};
+
+/**
+ * Modo construcción (tecla B): coloca formas geométricas de un color
+ * elegible, como en Minecraft. Se comparte con el resto de jugadores
+ * conectados (ver `NETWORK_CONFIG`) y también se ve en el minimapa.
+ */
+export const BUILD_CONFIG = {
+  shapes: ["cube", "sphere", "cylinder", "cone", "pyramid"] as const,
+  shapeLabels: {
+    cube: "Cubo",
+    sphere: "Esfera",
+    cylinder: "Cilindro",
+    cone: "Cono",
+    pyramid: "Pirámide",
+  },
+  colors: [0xe63946, 0xf4a261, 0xe9c46a, 0x2a9d8f, 0x264653, 0x6a4c93, 0xf7f7f7, 0x2b2d42],
+  /** Alcance máximo (metros) para colocar al apuntar al vacío (p. ej. el cielo). */
+  maxPlaceDistance: 12,
+  ghostOpacity: 0.55,
 };

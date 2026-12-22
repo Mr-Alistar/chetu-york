@@ -36,6 +36,12 @@ entra directamente a la escena:
   la pantalla, donde se puede arrastrar para explorar lo ya cargado
   (rueda del mouse: zoom); clic afuera lo cierra, clic adentro teletransporta
   al jugador a ese punto.
+- `B`: entra/sale del **modo construcción** (como en Minecraft). Con el
+  panel que aparece abajo (o las teclas `1`-`5` para la forma y `Q`/`E`
+  para el color): clic para construir donde apunta la cámara, `Supr`/
+  `Backspace` para borrar el bloque al que apuntas. Lo que construyes se ve
+  también en el minimapa (puntos de color) y se comparte con quien esté
+  conectado por LAN.
 
 Otros comandos disponibles:
 
@@ -43,6 +49,35 @@ Otros comandos disponibles:
 npm run build    # compila TypeScript y genera el build de producción
 npm run preview  # sirve el build de producción generado por "build"
 ```
+
+## Multijugador por red local (LAN)
+
+Un servidor WebSocket aparte retransmite la posición de cada jugador y los
+bloques construidos a todos los demás conectados; no corre el juego ni
+valida nada, solo reenvía mensajes y guarda el estado para quien se conecte
+después.
+
+1. En una terminal, levanta el servidor (queda corriendo):
+   ```bash
+   npm run server
+   ```
+2. En otra terminal, levanta el juego ya expuesto a tu red local:
+   ```bash
+   npm run dev:lan
+   ```
+   Vite imprime algo como `Network: http://192.168.x.x:5173/` — esa es tu
+   IP local.
+3. Tú entras normal por `http://localhost:5173`. Para que otro equipo en la
+   **misma red Wi-Fi/LAN** te vea (y tú a él), que abra esa URL
+   `http://192.168.x.x:5173` en su navegador. El cliente se conecta al
+   servidor usando el mismo host con el que cargó la página, así que no
+   hace falta configurar nada más.
+4. Si no se conectan: revisa que ambos equipos estén en la misma red y que
+   el firewall de Windows no esté bloqueando el puerto `5173` (el del juego)
+   ni el `8787` (el del servidor de multijugador) para conexiones entrantes.
+
+Si no hay servidor corriendo, el juego funciona igual en modo solo jugador
+(simplemente nadie más ve tu posición ni tus bloques).
 
 ## De dónde salen los datos del mapa y cómo se cargan por chunks
 
@@ -107,12 +142,16 @@ en vez de la variante "soft", más cara.
 ```
 src/
 ├── main.ts              # Punto de entrada
-├── styles/main.css       # Estilos del canvas, HUD y minimapa
+├── styles/main.css       # Estilos del canvas, HUD, minimapa y panel de construcción
 ├── core/                 # Motor, input (teclado/mouse), configuración y orquestador (Game)
 ├── geo/                  # Proyección lat/lon → metros y parseo del GeoJSON
-├── world/                # Construcción visual del mundo, chunks y colisiones AABB
-├── entities/             # Personaje y cámara de seguimiento
+├── world/                # Construcción visual del mundo, chunks, colisiones AABB y BuildManager
+├── entities/             # Personaje, cámara de seguimiento y jugadores remotos (LAN)
+├── network/              # Cliente WebSocket del multijugador
 └── ui/                   # HUD y minimapa
+
+server/
+└── index.mjs             # Servidor WebSocket de relay (posiciones y bloques) para la LAN
 ```
 
 ## Estado actual
@@ -120,6 +159,8 @@ src/
 Movimiento y salto del personaje por el mapa real de Chetumal (cargado por
 chunks), con colisiones simples contra edificios y límites del mundo,
 cámara orientable con el mouse (clic derecho) con tres modos (1ra/2da/3ra
-persona, tecla `C`) y minimapa expandible con zoom y teletransporte. No
-incluye pantalla de inicio, menús, misiones ni NPCs; esas mecánicas se
-agregarán en iteraciones futuras sobre esta misma arquitectura.
+persona, tecla `C`), minimapa expandible con zoom y teletransporte, modo
+construcción (formas y colores, tecla `B`) y multijugador por LAN (ver
+posición y construcciones de otros jugadores en la misma red). No incluye
+pantalla de inicio, menús ni NPCs; esas mecánicas se agregarán en
+iteraciones futuras sobre esta misma arquitectura.

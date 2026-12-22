@@ -1,6 +1,7 @@
 // src/ui/MiniMap.ts
 import { MINIMAP_CONFIG } from "../core/config";
 import type { BuildingFeature, LocalPoint, RoadFeature, WaterFeature } from "../geo/types";
+import type { MinimapBlock } from "../world/BuildManager";
 
 interface Bounds {
   minX: number;
@@ -87,7 +88,12 @@ export class MiniMap {
     this.water = water.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) }));
   }
 
-  update(playerX: number, playerZ: number, playerFacing: number): void {
+  update(
+    playerX: number,
+    playerZ: number,
+    playerFacing: number,
+    builtBlocks: readonly MinimapBlock[] = [],
+  ): void {
     this.playerX = playerX;
     this.playerZ = playerZ;
 
@@ -130,6 +136,17 @@ export class MiniMap {
         }
       });
     }
+
+    builtBlocks.forEach((block) => {
+      if (
+        block.x >= view.minX &&
+        block.x <= view.maxX &&
+        block.z >= view.minZ &&
+        block.z <= view.maxZ
+      ) {
+        this.drawBlockDot(block);
+      }
+    });
 
     this.drawPlayer(playerFacing);
 
@@ -269,6 +286,19 @@ export class MiniMap {
     ctx.strokeText(road.name, 0, 0);
     ctx.fillText(road.name, 0, 0);
     ctx.restore();
+  }
+
+  /** Dibuja un punto por cada bloque construido (modo construcción). */
+  private drawBlockDot(block: MinimapBlock): void {
+    const ctx = this.context;
+    const [x, y] = this.toCanvasPoint({ x: block.x, z: block.z });
+    ctx.beginPath();
+    ctx.arc(x, y, MINIMAP_CONFIG.blockDotRadiusPx, 0, Math.PI * 2);
+    ctx.fillStyle = block.color;
+    ctx.strokeStyle = "rgba(0,0,0,0.4)";
+    ctx.lineWidth = 1;
+    ctx.fill();
+    ctx.stroke();
   }
 
   /** El jugador se dibuja siempre en el punto de la vista que le corresponde. */

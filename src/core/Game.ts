@@ -1,11 +1,14 @@
 // src/core/Game.ts
 import { CAMERA_MODE_LABELS, CAMERA_MODE_ORDER, FollowCamera } from "../entities/FollowCamera";
+import { MultiplayerManager } from "../entities/MultiplayerManager";
 import { PlayerController } from "../entities/PlayerController";
 import { loadWorldData } from "../geo/OsmLoader";
+import { NetworkClient } from "../network/NetworkClient";
 import { Hud } from "../ui/Hud";
 import { MiniMap } from "../ui/MiniMap";
+import { BuildManager } from "../world/BuildManager";
 import { WorldManager } from "../world/WorldManager";
-import { CAMERA_CONFIG, OVERVIEW_DATA_URL } from "./config";
+import { CAMERA_CONFIG, NETWORK_CONFIG, OVERVIEW_DATA_URL } from "./config";
 import { Engine } from "./Engine";
 import { InputManager } from "./InputManager";
 import { MouseOrbitInput } from "./MouseOrbitInput";
@@ -44,6 +47,31 @@ export class Game {
     this.hud.setCameraModeLabel(CAMERA_MODE_LABELS[CAMERA_MODE_ORDER[0] ?? "third"]);
     let cameraModeIndex = 0;
 
+    const multiplayer = new MultiplayerManager();
+    this.engine.scene.add(multiplayer.group);
+
+    const buildManager = new BuildManager(
+      this.container,
+      this.engine.scene,
+      this.engine.camera,
+      this.engine.renderer.domElement,
+      null,
+    );
+    this.engine.scene.add(buildManager.group);
+    buildManager.setRaycastTargets([world.group, buildManager.group]);
+
+    const network = new NetworkClient({
+      onWelcome: (_selfId, players, blocks) => {
+        players.forEach((state) => multiplayer.addOrUpdate(state));
+        blocks.forEach((block) => buildManager.placeBlockFromNetwork(block));
+      },
+      onPlayerLeave: (id) => multiplayer.remove(id),
+      onState: (state) => multiplayer.addOrUpdate(state),
+      onPlaceBlock: (block) => buildManager.placeBlockFromNetwork(block),
+      onRemoveBlock: (id) => buildManager.removeBlockFromNetwork(id),
+    });
+    buildManager.setNetwork(network);
+
     const minimap = new MiniMap(this.container, (x, z) => {
       player.teleportTo(x, z);
       camera.snapTo(player.mesh, mouseOrbit.angles);
@@ -53,6 +81,8 @@ export class Game {
       .catch((error: unknown) => {
         console.error("No se pudo cargar el mapa completo para el minimapa:", error);
       });
+
+    let stateSendTimer = 0;
 
     this.engine.start((deltaSeconds) => {
       if (this.input.consumeCameraCycleRequest()) {
@@ -67,9 +97,22 @@ export class Game {
       world.update(player.mesh.position.x, player.mesh.position.z);
       player.update(deltaSeconds);
       camera.update(player.mesh, mouseOrbit.angles);
+      buildManager.update();
+      multiplayer.update();
       this.engine.followShadowTarget(player.mesh.position.x, player.mesh.position.z);
       this.hud.update(deltaSeconds, player.mesh.position.x, player.mesh.position.z);
-      minimap.update(player.mesh.position.x, player.mesh.position.z, player.mesh.rotation.y);
+      minimap.update(
+        player.mesh.position.x,
+        player.mesh.position.z,
+        player.mesh.rotation.y,
+        buildManager.getBlocksForMinimap(),
+      );
+
+      stateSendTimer += deltaSeconds;
+      if (stateSendTimer >= NETWORK_CONFIG.stateSendIntervalSeconds) {
+        stateSendTimer = 0;
+        network.sendState(player.mesh.position.x, player.mesh.position.z, player.mesh.rotation.y);
+      }
     });
   }
 }

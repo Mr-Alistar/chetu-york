@@ -113,7 +113,8 @@ export class PlayerController {
   }
 }
 
-function buildPlayerMesh(): THREE.Group {
+/** Cápsula con un indicador de dirección; la reutiliza también `RemotePlayer`. */
+export function buildPlayerMesh(bodyColor = 0xff6f4a): THREE.Group {
   const group = new THREE.Group();
   group.name = "Player";
 
@@ -123,7 +124,7 @@ function buildPlayerMesh(): THREE.Group {
     4,
     8,
   );
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xff6f4a });
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: bodyColor });
   const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
   body.position.y = PLAYER_CONFIG.height / 2;
   body.castShadow = true;

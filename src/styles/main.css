@@ -109,3 +109,59 @@ canvas.minimap.minimap--expanded:active {
   background: rgba(10, 16, 20, 0.45);
   pointer-events: auto;
 }
+
+.build-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.build-panel__row {
+  display: flex;
+  gap: 6px;
+}
+
+.build-panel__shape {
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #e9e4d8;
+  color: #2a2420;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.build-panel__shape.is-selected {
+  border-color: #ff6f4a;
+  background: #fff1ec;
+}
+
+.build-panel__color {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.build-panel__color.is-selected {
+  border-color: #1b2b34;
+  box-shadow: 0 0 0 2px white inset;
+}
+
+.build-panel__hint {
+  font-size: 11px;
+  color: #2a2420;
+  opacity: 0.8;
+}
