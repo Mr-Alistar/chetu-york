@@ -26,10 +26,10 @@ pide un nombre de usuario (se muestra sobre tu cápsula, y sobre la de cada
 jugador conectado por LAN); después entra directo a la escena:
 
 - `W, A, S, D` o las flechas direccionales: mover al personaje.
-- Clic sobre la escena: activa el bloqueo del puntero del mouse; a partir
-  de ahí, solo con mover el mouse (sin mantener ningún botón) orientas la
-  cámara, y el personaje camina y mira hacia donde apunta (`Esc` libera el
-  puntero; otro clic lo vuelve a activar).
+- Clic derecho sostenido + mover el mouse: orienta la cámara, y el
+  personaje camina y mira hacia donde apunta. Una cruz fija en el centro
+  de la pantalla (como en Minecraft) marca siempre hacia dónde se está
+  apuntando (útil sobre todo en modo construcción).
 - Espacio: saltar.
 - `C`: cicla la cámara entre tercera persona (detrás, la de siempre),
   primera persona (desde los ojos) y "segunda persona" (desde el frente,
@@ -45,7 +45,9 @@ jugador conectado por LAN); después entra directo a la escena:
   para la escala): clic para construir, `Supr`/`Backspace` para borrar el
   bloque al que apuntas. Al apuntar a un bloque ya puesto, el siguiente se
   "imanta" exactamente contra esa cara (como las caras de un bloque de
-  Minecraft), en vez de quedar a mitad de camino. Cada bloque tiene
+  Minecraft), en vez de quedar a mitad de camino. El alcance es limitado
+  (como en Minecraft): más allá de cierta distancia el fantasma se pone
+  en rojo y no se puede construir ni borrar ahí. Cada bloque tiene
   colisión real (no se puede caminar a través de él), se ve también en
   el minimapa (puntos de color), se comparte con quien esté conectado por
   LAN y se guarda en el servidor (`server/world-data.json`), así que

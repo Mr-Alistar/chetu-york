@@ -63,10 +63,9 @@ canvas {
 
 .hud__crosshair {
   position: absolute;
-  top: 50%;
-  left: 50%;
   width: 18px;
   height: 18px;
+  /* left/top en px los pone Hud.ts siguiendo al mouse; esto solo centra la cruz sobre ese punto. */
   transform: translate(-50%, -50%);
 }
 

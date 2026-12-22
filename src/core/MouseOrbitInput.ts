@@ -8,16 +8,15 @@ export interface LookAngles {
 }
 
 /**
- * Mover el mouse orienta la cámara (y, en consecuencia, hacia dónde mira y
- * camina el personaje), sin necesidad de mantener ningún botón presionado.
- * Un primer clic activa el bloqueo del puntero (Pointer Lock) del
- * navegador, que es lo que permite leer el movimiento del mouse sin límite
- * aunque el cursor "se saldría" de la pantalla; el navegador lo libera con
- * `Esc`, y un clic vuelve a activarlo.
+ * Mantener el click derecho y mover el mouse orienta la cámara (y, en
+ * consecuencia, hacia dónde mira y camina el personaje). Al soltar el botón
+ * se deja de rotar, para no interferir con el click izquierdo (construir) ni
+ * con otros controles de la página.
  */
 export class MouseOrbitInput {
   private yaw: number;
   private pitch: number;
+  private dragging = false;
 
   constructor(
     private readonly element: HTMLElement,
@@ -31,8 +30,9 @@ export class MouseOrbitInput {
     this.pitch = initialPitch;
 
     this.element.addEventListener("contextmenu", this.preventContextMenu);
-    this.element.addEventListener("click", this.requestPointerLock);
-    document.addEventListener("mousemove", this.handleMouseMove);
+    this.element.addEventListener("mousedown", this.handleMouseDown);
+    window.addEventListener("mouseup", this.handleMouseUp);
+    window.addEventListener("mousemove", this.handleMouseMove);
   }
 
   get angles(): LookAngles {
@@ -50,14 +50,20 @@ export class MouseOrbitInput {
     event.preventDefault();
   };
 
-  private readonly requestPointerLock = (): void => {
-    if (document.pointerLockElement !== this.element) {
-      this.element.requestPointerLock();
+  private readonly handleMouseDown = (event: MouseEvent): void => {
+    if (event.button === 2) {
+      this.dragging = true;
+    }
+  };
+
+  private readonly handleMouseUp = (event: MouseEvent): void => {
+    if (event.button === 2) {
+      this.dragging = false;
     }
   };
 
   private readonly handleMouseMove = (event: MouseEvent): void => {
-    if (document.pointerLockElement !== this.element) {
+    if (!this.dragging) {
       return;
     }
 
@@ -70,7 +76,8 @@ export class MouseOrbitInput {
 
   dispose(): void {
     this.element.removeEventListener("contextmenu", this.preventContextMenu);
-    this.element.removeEventListener("click", this.requestPointerLock);
-    document.removeEventListener("mousemove", this.handleMouseMove);
+    this.element.removeEventListener("mousedown", this.handleMouseDown);
+    window.removeEventListener("mouseup", this.handleMouseUp);
+    window.removeEventListener("mousemove", this.handleMouseMove);
   }
 }

@@ -155,9 +155,11 @@ export const BUILD_CONFIG = {
     pyramid: "Pirámide",
   },
   colors: [0xe63946, 0xf4a261, 0xe9c46a, 0x2a9d8f, 0x264653, 0x6a4c93, 0xf7f7f7, 0x2b2d42],
-  /** Alcance máximo (metros) para colocar al apuntar al vacío (p. ej. el cielo). */
+  /** Alcance máximo (metros): no se puede construir ni borrar más allá, como en Minecraft. */
   maxPlaceDistance: 12,
   ghostOpacity: 0.55,
+  /** Color del fantasma cuando se apunta fuera del alcance. */
+  outOfRangeColor: 0xff3333,
   /** Tamaño base de una pieza (metros); al apuntar a una ya puesta, se "imanta" a su rejilla. */
   unitSize: 1,
   /** Cuánto gira cada pulsación de rotar (grados). */

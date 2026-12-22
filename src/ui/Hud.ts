@@ -6,6 +6,7 @@ export class Hud {
   private readonly fpsLabel: HTMLDivElement;
   private readonly coordsLabel: HTMLDivElement;
   private readonly cameraModeLabel: HTMLDivElement;
+  private readonly crosshair: HTMLDivElement;
 
   private frameCount = 0;
   private elapsedSinceUpdate = 0;
@@ -24,26 +25,36 @@ export class Hud {
     const bottomLeft = document.createElement("div");
     bottomLeft.className = "hud__corner hud__bottom-left";
     bottomLeft.textContent =
-      "WASD / Flechas: mover · Clic: activar mouse para mirar (Esc libera) · Espacio: saltar · C: cámara · Clic en el minimapa: ampliar";
+      "WASD / Flechas: mover · Clic derecho + mover mouse: mirar · Espacio: saltar · C: cámara · Clic en el minimapa: ampliar";
 
     const bottomRight = document.createElement("div");
     bottomRight.className = "hud__corner hud__bottom-right";
     bottomRight.innerHTML =
       'Datos del mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> (ODbL)';
 
-    const crosshair = document.createElement("div");
-    crosshair.className = "hud__crosshair";
-    crosshair.append(
+    this.crosshair = document.createElement("div");
+    this.crosshair.className = "hud__crosshair";
+    this.crosshair.append(
       this.createCrosshairArm("hud__crosshair-arm--h"),
       this.createCrosshairArm("hud__crosshair-arm--v"),
     );
+    this.crosshair.style.left = `${window.innerWidth / 2}px`;
+    this.crosshair.style.top = `${window.innerHeight / 2}px`;
 
-    this.root.append(topLeft, bottomLeft, bottomRight, crosshair);
+    this.root.append(topLeft, bottomLeft, bottomRight, this.crosshair);
     container.appendChild(this.root);
 
     this.fpsLabel.textContent = "FPS: --";
     this.coordsLabel.textContent = "X: 0.0  Z: 0.0";
+
+    window.addEventListener("mousemove", this.handleMouseMove);
   }
+
+  /** La cruz sigue la posición real del mouse (ahora que la cámara usa clic derecho, el cursor se ve y se mueve libre). */
+  private readonly handleMouseMove = (event: MouseEvent): void => {
+    this.crosshair.style.left = `${event.clientX}px`;
+    this.crosshair.style.top = `${event.clientY}px`;
+  };
 
   update(deltaSeconds: number, positionX: number, positionZ: number): void {
     this.frameCount += 1;

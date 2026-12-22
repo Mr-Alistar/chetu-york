@@ -25,6 +25,12 @@ interface AxisSnap {
   sign: number;
 }
 
+interface PlacementResult {
+  point: THREE.Vector3;
+  /** Si está dentro de `BUILD_CONFIG.maxPlaceDistance`: como en Minecraft, fuera de ese alcance no se puede construir ni borrar. */
+  inRange: boolean;
+}
+
 /**
  * Modo construcción (tecla B), como en Minecraft: coloca formas geométricas
  * de un color, rotación y escala elegibles, apuntando con el mouse. Al
@@ -45,8 +51,8 @@ export class BuildManager {
   private readonly blocks = new Map<string, PlacedBlock>();
   private readonly raycaster = new THREE.Raycaster();
   private raycastTargets: THREE.Object3D[] = [];
-  /** Se apunta siempre desde el centro de la pantalla (la cruz del HUD). */
-  private static readonly CROSSHAIR_NDC = new THREE.Vector2(0, 0);
+  /** Posición del mouse en coordenadas normalizadas (-1 a 1); la cruz del HUD la sigue. */
+  private readonly pointerNDC = new THREE.Vector2(0, 0);
 
   private ghost: THREE.Mesh | null = null;
   private ghostShape: ShapeName | null = null;
@@ -60,7 +66,7 @@ export class BuildManager {
     container: HTMLElement,
     private readonly scene: THREE.Scene,
     private readonly camera: THREE.PerspectiveCamera,
-    canvasElement: HTMLElement,
+    private readonly canvasElement: HTMLElement,
     private network: NetworkClient | null,
   ) {
     this.group = new THREE.Group();
@@ -71,6 +77,7 @@ export class BuildManager {
 
     window.addEventListener("keydown", this.handleKeyDown);
     canvasElement.addEventListener("mousedown", this.handleMouseDown);
+    window.addEventListener("mousemove", this.handleMouseMove);
   }
 
   /** Objetos contra los que se puede construir/apuntar (mundo + bloques ya puestos). */
@@ -104,8 +111,11 @@ export class BuildManager {
     if (!this.ghost) {
       return;
     }
+    const result = this.raycastPlacementPoint();
     this.ghost.visible = true;
-    this.ghost.position.copy(this.raycastPlacementPoint());
+    this.ghost.position.copy(result.point);
+    const material = this.ghost.material as THREE.MeshStandardMaterial;
+    material.color.set(result.inRange ? this.ghostColor ?? 0xffffff : BUILD_CONFIG.outOfRangeColor);
   }
 
   /** Gira la pieza actual (fantasma y las que se coloquen después). */
@@ -231,6 +241,13 @@ export class BuildManager {
     this.placeAtCursor();
   };
 
+  /** Sigue la posición del mouse (igual que la cruz del HUD) para apuntar con él a dónde construir. */
+  private readonly handleMouseMove = (event: MouseEvent): void => {
+    const rect = this.canvasElement.getBoundingClientRect();
+    this.pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  };
+
   private selectShape(index: number): void {
     this.shapeIndex = index;
     this.updateSelectionStyles();
@@ -250,7 +267,11 @@ export class BuildManager {
   }
 
   private placeAtCursor(): void {
-    const point = this.raycastPlacementPoint();
+    const result = this.raycastPlacementPoint();
+    if (!result.inRange) {
+      return;
+    }
+    const point = result.point;
     const shape = this.currentShape();
     const color = this.currentColor();
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -269,9 +290,13 @@ export class BuildManager {
   }
 
   private removeAtCursor(): void {
-    this.raycaster.setFromCamera(BuildManager.CROSSHAIR_NDC, this.camera);
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.group.children, true);
-    const id = hits[0]?.object.userData["blockId"] as string | undefined;
+    const hit = hits[0];
+    if (!hit || hit.distance > BUILD_CONFIG.maxPlaceDistance) {
+      return;
+    }
+    const id = hit.object.userData["blockId"] as string | undefined;
     if (!id) {
       return;
     }
@@ -322,13 +347,19 @@ export class BuildManager {
     this.blocks.delete(id);
   }
 
-  /** Punto donde caería un bloque apuntando desde el centro de la pantalla (la cruz). */
-  private raycastPlacementPoint(): THREE.Vector3 {
-    this.raycaster.setFromCamera(BuildManager.CROSSHAIR_NDC, this.camera);
+  /**
+   * Punto donde caería un bloque apuntando con el mouse (`pointerNDC`, la
+   * cruz del HUD lo sigue), con el mismo límite de alcance que en
+   * Minecraft: más allá de `BUILD_CONFIG.maxPlaceDistance` se sigue
+   * mostrando el fantasma (en rojo) pero no se puede construir ni borrar ahí.
+   */
+  private raycastPlacementPoint(): PlacementResult {
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.raycastTargets, true);
     const hit = hits[0];
+    const halfSize = (this.scale * BUILD_CONFIG.unitSize) / 2;
 
-    if (hit) {
+    if (hit && hit.distance <= BUILD_CONFIG.maxPlaceDistance) {
       const localNormal = hit.face?.normal ?? new THREE.Vector3(0, 1, 0);
       const normal = localNormal.clone().transformDirection(hit.object.matrixWorld);
 
@@ -338,7 +369,7 @@ export class BuildManager {
       const targetId = hit.object.userData["blockId"] as string | undefined;
       const target = targetId ? this.blocks.get(targetId) : undefined;
       if (target) {
-        return this.snapToBlock(target, normal);
+        return { point: this.snapToBlock(target, normal), inRange: true };
       }
 
       // Algunas vías reales quedan con el devanado invertido (ver
@@ -348,18 +379,19 @@ export class BuildManager {
       if (normal.y < 0) {
         normal.negate();
       }
-      const halfSize = (this.scale * BUILD_CONFIG.unitSize) / 2;
       const point = hit.point.clone().addScaledVector(normal, halfSize);
       point.y = Math.max(point.y, halfSize);
-      return point;
+      return { point, inRange: true };
     }
 
-    const halfSize = (this.scale * BUILD_CONFIG.unitSize) / 2;
+    // Nada a la vista dentro del alcance (o lo que hay está más lejos que
+    // el límite): se muestra el fantasma al límite de alcance, en rojo, para
+    // que quede claro que ahí no se puede construir.
     const forward = new THREE.Vector3();
     this.camera.getWorldDirection(forward);
     const point = this.camera.position.clone().addScaledVector(forward, BUILD_CONFIG.maxPlaceDistance);
     point.y = Math.max(point.y, halfSize);
-    return point;
+    return { point, inRange: false };
   }
 
   /** Ajusta la posición para que la nueva pieza quede pegada a `target`, cara a cara. */
