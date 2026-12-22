@@ -1,0 +1,59 @@
+// src/core/Game.ts
+import { FollowCamera } from "../entities/FollowCamera";
+import { PlayerController } from "../entities/PlayerController";
+import { Hud } from "../ui/Hud";
+import { MiniMap } from "../ui/MiniMap";
+import { WorldManager } from "../world/WorldManager";
+import { CAMERA_CONFIG } from "./config";
+import { Engine } from "./Engine";
+import { InputManager } from "./InputManager";
+import { MouseOrbitInput } from "./MouseOrbitInput";
+
+/** Orquesta el mundo, el personaje, la cámara y el HUD en el bucle principal. */
+export class Game {
+  private readonly engine: Engine;
+  private readonly input: InputManager;
+  private readonly hud: Hud;
+
+  constructor(private readonly container: HTMLElement) {
+    this.engine = new Engine(container);
+    this.input = new InputManager();
+    this.hud = new Hud(container);
+  }
+
+  async start(): Promise<void> {
+    const world = new WorldManager();
+    await world.init();
+    this.engine.scene.add(world.group);
+
+    const mouseOrbit = new MouseOrbitInput(
+      this.engine.renderer.domElement,
+      CAMERA_CONFIG.initialYaw,
+      CAMERA_CONFIG.initialPitch,
+      CAMERA_CONFIG.minPitch,
+      CAMERA_CONFIG.maxPitch,
+      CAMERA_CONFIG.mouseSensitivity,
+    );
+
+    const player = new PlayerController(this.input, world, mouseOrbit);
+    this.engine.scene.add(player.mesh);
+
+    const camera = new FollowCamera(this.engine.camera);
+    camera.snapTo(player.mesh, mouseOrbit.angles);
+
+    const minimap = new MiniMap(this.container);
+
+    this.engine.start((deltaSeconds) => {
+      world.update(player.mesh.position.x, player.mesh.position.z);
+      player.update(deltaSeconds);
+      camera.update(player.mesh, mouseOrbit.angles);
+      this.hud.update(deltaSeconds, player.mesh.position.x, player.mesh.position.z);
+      minimap.update(
+        player.mesh.position.x,
+        player.mesh.position.z,
+        player.mesh.rotation.y,
+        world.getLoadedWorldData(),
+      );
+    });
+  }
+}

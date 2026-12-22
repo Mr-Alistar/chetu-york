@@ -1,0 +1,100 @@
+// src/core/config.ts
+
+/**
+ * Origen local del mapa: Boulevard Bahía con Av. Reforma, Centro de
+ * Chetumal (coordenadas reales tomadas de OpenStreetMap).
+ */
+export const MAP_ORIGIN = {
+  lat: 18.4935,
+  lon: -88.2999,
+};
+
+/** Mitad del lado (en metros) del área jugable cuadrada alrededor del origen. */
+export const MAP_HALF_EXTENT_M = 3000;
+
+/**
+ * El mapa real de Chetumal está pre-partido en chunks estáticos (ver
+ * `public/data/chetumal/`) para cargar y renderizar solo el área cercana al
+ * jugador; el mundo se "amplía" conforme camina, sin descargar todo de una
+ * vez.
+ */
+export const CHUNK_CONFIG = {
+  manifestUrl: "/data/chetumal/manifest.json",
+  chunkUrl: (cx: number, cz: number): string => `/data/chetumal/chunks/${cx}_${cz}.geojson`,
+  sizeMeters: 300,
+  /** Radio (en chunks) alrededor del jugador que se mantiene cargado. */
+  loadRadiusChunks: 2,
+  /** Chunks extra de margen antes de descargar, para evitar parpadeo en el borde. */
+  unloadMarginChunks: 1,
+};
+
+export const PLAYER_CONFIG = {
+  radius: 0.4,
+  height: 1.7,
+  moveSpeed: 6.5,
+  turnLerp: 0.18,
+  /** Sobre una calle real despejada, a pocos metros del Boulevard Bahía. */
+  spawnPosition: { x: 11, z: 6 },
+  jumpHeight: 1.4,
+  gravity: 22,
+};
+
+/** Cámara en tercera persona orbitando al jugador, orientada con el mouse. */
+export const CAMERA_CONFIG = {
+  radius: 10.3,
+  initialYaw: 0,
+  initialPitch: Math.atan2(5, 9),
+  minPitch: 0.12,
+  maxPitch: 1.35,
+  lookHeight: 1.4,
+  positionLerp: 0.14,
+  lookLerp: 0.22,
+  mouseSensitivity: 0.0025,
+};
+
+export const BUILDING_CONFIG = {
+  floorHeightM: 3,
+  minFloors: 1,
+  maxFloors: 3,
+  colors: [0xe7d9c9, 0xdcd0e0, 0xd8e3dc, 0xe3d3d3, 0xdde3ea],
+};
+
+export const ROAD_CONFIG = {
+  streetWidthM: 7,
+  avenueWidthM: 12,
+  streetColor: 0x4a4a4a,
+  avenueColor: 0x3c3c3c,
+};
+
+export const WATER_CONFIG = {
+  color: 0x3fb6c9,
+  groundColor: 0xe9e4d8,
+};
+
+export const COLLISION_CONFIG = {
+  playerRadius: 0.45,
+};
+
+/**
+ * Minimapa 2D en la esquina superior derecha, centrado en el jugador. Se
+ * puede expandir (clic) a una vista grande al centro de la pantalla, que
+ * además se puede arrastrar con el mouse para explorar lo ya cargado.
+ */
+export const MINIMAP_CONFIG = {
+  sizePx: 180,
+  expandedSizePx: 640,
+  /** Mitad del lado (en metros) del área visible alrededor del jugador. */
+  rangeMeters: 160,
+  /** Igual, pero en la vista expandida (se ve más área, más en detalle). */
+  expandedRangeMeters: 420,
+  backgroundColor: "#e8e2d4",
+  waterColor: "#2f8fae",
+  roadColor: "#5b564c",
+  avenueColor: "#332f2a",
+  buildingColor: "#b7a890",
+  buildingStrokeColor: "#8c7c63",
+  playerColor: "#ff6f4a",
+  borderColor: "rgba(27, 43, 52, 0.35)",
+  labelColor: "#2a2420",
+  labelFont: "11px 'Segoe UI', system-ui, sans-serif",
+};
