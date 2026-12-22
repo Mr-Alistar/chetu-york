@@ -32,6 +32,8 @@ export class BuildManager {
   private readonly blocks = new Map<string, PlacedBlock>();
   private readonly raycaster = new THREE.Raycaster();
   private raycastTargets: THREE.Object3D[] = [];
+  /** Posición del mouse en coordenadas normalizadas (-1 a 1), para apuntar con él. */
+  private readonly pointerNDC = new THREE.Vector2(0, 0);
 
   private ghost: THREE.Mesh | null = null;
   private ghostShape: ShapeName | null = null;
@@ -45,7 +47,7 @@ export class BuildManager {
     container: HTMLElement,
     private readonly scene: THREE.Scene,
     private readonly camera: THREE.PerspectiveCamera,
-    canvasElement: HTMLElement,
+    private readonly canvasElement: HTMLElement,
     private network: NetworkClient | null,
   ) {
     this.group = new THREE.Group();
@@ -56,6 +58,7 @@ export class BuildManager {
 
     window.addEventListener("keydown", this.handleKeyDown);
     canvasElement.addEventListener("mousedown", this.handleMouseDown);
+    canvasElement.addEventListener("mousemove", this.handleMouseMove);
   }
 
   /** Objetos contra los que se puede construir/apuntar (mundo + bloques ya puestos). */
@@ -147,6 +150,13 @@ export class BuildManager {
     this.placeAtCursor();
   };
 
+  /** Sigue la posición del mouse para apuntar con él a dónde construir. */
+  private readonly handleMouseMove = (event: MouseEvent): void => {
+    const rect = this.canvasElement.getBoundingClientRect();
+    this.pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  };
+
   private selectShape(index: number): void {
     this.shapeIndex = index;
     this.updateSelectionStyles();
@@ -176,7 +186,7 @@ export class BuildManager {
   }
 
   private removeAtCursor(): void {
-    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.group.children, true);
     const id = hits[0]?.object.userData["blockId"] as string | undefined;
     if (!id) {
@@ -211,9 +221,9 @@ export class BuildManager {
     this.blocks.delete(id);
   }
 
-  /** Punto donde caería un bloque apuntando al centro de la pantalla. */
+  /** Punto donde caería un bloque apuntando con el mouse (`pointerNDC`). */
   private raycastPlacementPoint(): THREE.Vector3 {
-    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.raycastTargets, true);
     const hit = hits[0];
 

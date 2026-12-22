@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { PLAYER_CONFIG } from "../core/config";
 import type { InputManager } from "../core/InputManager";
 import type { MouseOrbitInput } from "../core/MouseOrbitInput";
+import { NameTag } from "./NameTag";
 import type { WorldManager } from "../world/WorldManager";
 
 const JUMP_SPEED = Math.sqrt(2 * PLAYER_CONFIG.gravity * PLAYER_CONFIG.jumpHeight);
@@ -23,6 +24,7 @@ export class PlayerController {
     private readonly input: InputManager,
     private readonly world: WorldManager,
     private readonly mouseOrbit: MouseOrbitInput,
+    playerName: string,
   ) {
     this.mesh = buildPlayerMesh();
     this.mesh.position.set(
@@ -32,6 +34,9 @@ export class PlayerController {
     );
     this.facingAngle = this.mouseOrbit.angles.yaw + Math.PI;
     this.mesh.rotation.y = this.facingAngle;
+
+    const nameTag = new NameTag(playerName, PLAYER_CONFIG.height + 0.35);
+    this.mesh.add(nameTag.sprite);
   }
 
   update(deltaSeconds: number): void {

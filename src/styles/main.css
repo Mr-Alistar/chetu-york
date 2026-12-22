@@ -165,3 +165,61 @@ canvas.minimap.minimap--expanded:active {
   color: #2a2420;
   opacity: 0.8;
 }
+
+.name-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, #cfe8f5, #9fd3c7);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.name-prompt__box {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: min(320px, 85vw);
+  padding: 28px 24px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.name-prompt__title {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: 22px;
+  color: #1b2b34;
+}
+
+.name-prompt__label {
+  font-size: 13px;
+  color: #2a2420;
+}
+
+.name-prompt__box input {
+  padding: 10px 12px;
+  font-size: 15px;
+  border: 1px solid #c9c2b4;
+  border-radius: 8px;
+}
+
+.name-prompt__button {
+  margin-top: 6px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: white;
+  background: #ff6f4a;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.name-prompt__button:hover {
+  background: #ff825f;
+}

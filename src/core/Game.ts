@@ -25,7 +25,7 @@ export class Game {
     this.hud = new Hud(container);
   }
 
-  async start(): Promise<void> {
+  async start(playerName: string): Promise<void> {
     const world = new WorldManager();
     await world.init();
     this.engine.scene.add(world.group);
@@ -39,7 +39,7 @@ export class Game {
       CAMERA_CONFIG.mouseSensitivity,
     );
 
-    const player = new PlayerController(this.input, world, mouseOrbit);
+    const player = new PlayerController(this.input, world, mouseOrbit, playerName);
     this.engine.scene.add(player.mesh);
 
     const camera = new FollowCamera(this.engine.camera);
@@ -62,15 +62,22 @@ export class Game {
 
     const network = new NetworkClient({
       onWelcome: (_selfId, players, blocks) => {
-        players.forEach((state) => multiplayer.addOrUpdate(state));
+        players.forEach((state) => {
+          if (state.name) {
+            multiplayer.setName(state.id, state.name);
+          }
+          multiplayer.addOrUpdate(state);
+        });
         blocks.forEach((block) => buildManager.placeBlockFromNetwork(block));
       },
       onPlayerLeave: (id) => multiplayer.remove(id),
+      onPlayerName: (id, name) => multiplayer.setName(id, name),
       onState: (state) => multiplayer.addOrUpdate(state),
       onPlaceBlock: (block) => buildManager.placeBlockFromNetwork(block),
       onRemoveBlock: (id) => buildManager.removeBlockFromNetwork(id),
     });
     buildManager.setNetwork(network);
+    network.sendName(playerName);
 
     const minimap = new MiniMap(this.container, (x, z) => {
       player.teleportTo(x, z);

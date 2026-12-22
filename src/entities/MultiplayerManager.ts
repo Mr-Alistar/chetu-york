@@ -3,6 +3,8 @@ import * as THREE from "three";
 import type { RemotePlayerState } from "../network/NetworkClient";
 import { RemotePlayer } from "./RemotePlayer";
 
+const DEFAULT_NAME = "Jugador";
+
 /**
  * Mantiene la colección de jugadores remotos (otros equipos conectados por
  * LAN) y sus mallas en la escena, independiente de cómo llegan los
@@ -12,6 +14,8 @@ import { RemotePlayer } from "./RemotePlayer";
 export class MultiplayerManager {
   readonly group: THREE.Group;
   private readonly players = new Map<number, RemotePlayer>();
+  /** Nombres conocidos antes de que llegue el primer "state" de ese jugador. */
+  private readonly pendingNames = new Map<number, string>();
 
   constructor() {
     this.group = new THREE.Group();
@@ -25,12 +29,19 @@ export class MultiplayerManager {
       return;
     }
 
-    const player = new RemotePlayer(state.x, state.z, state.yaw);
+    const name = this.pendingNames.get(state.id) ?? DEFAULT_NAME;
+    const player = new RemotePlayer(state.x, state.z, state.yaw, name);
     this.players.set(state.id, player);
     this.group.add(player.mesh);
   }
 
+  setName(id: number, name: string): void {
+    this.pendingNames.set(id, name);
+    this.players.get(id)?.setName(name);
+  }
+
   remove(id: number): void {
+    this.pendingNames.delete(id);
     const player = this.players.get(id);
     if (!player) {
       return;

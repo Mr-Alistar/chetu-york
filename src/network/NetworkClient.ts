@@ -6,6 +6,8 @@ export interface RemotePlayerState {
   x: number;
   z: number;
   yaw: number;
+  /** Solo viene en la lista inicial de `welcome`, no en cada "state". */
+  name?: string;
 }
 
 export interface NetworkBlock {
@@ -21,6 +23,7 @@ export interface NetworkHandlers {
   onWelcome?: (selfId: number, players: RemotePlayerState[], blocks: NetworkBlock[]) => void;
   onPlayerJoin?: (id: number) => void;
   onPlayerLeave?: (id: number) => void;
+  onPlayerName?: (id: number, name: string) => void;
   onState?: (state: RemotePlayerState) => void;
   onPlaceBlock?: (block: NetworkBlock) => void;
   onRemoveBlock?: (id: string) => void;
@@ -39,6 +42,8 @@ export class NetworkClient {
 
   private socket: WebSocket | null = null;
   private connected = false;
+  /** Mensajes pedidos antes de que el socket termine de abrir (p. ej. el nombre). */
+  private readonly pendingMessages: Record<string, unknown>[] = [];
 
   constructor(private readonly handlers: NetworkHandlers) {
     this.connect();
@@ -55,6 +60,7 @@ export class NetworkClient {
 
     this.socket.addEventListener("open", () => {
       this.connected = true;
+      this.pendingMessages.splice(0).forEach((data) => this.send(data));
     });
     this.socket.addEventListener("close", () => {
       this.connected = false;
@@ -90,6 +96,9 @@ export class NetworkClient {
       case "player_leave":
         this.handlers.onPlayerLeave?.(message["id"] as number);
         break;
+      case "player_name":
+        this.handlers.onPlayerName?.(message["id"] as number, message["name"] as string);
+        break;
       case "state":
         this.handlers.onState?.(message as unknown as RemotePlayerState);
         break;
@@ -102,6 +111,10 @@ export class NetworkClient {
       default:
         break;
     }
+  }
+
+  sendName(name: string): void {
+    this.send({ type: "set_name", name });
   }
 
   sendState(x: number, z: number, yaw: number): void {
@@ -119,6 +132,19 @@ export class NetworkClient {
   private send(data: Record<string, unknown>): void {
     if (this.connected && this.socket) {
       this.socket.send(JSON.stringify(data));
+      return;
     }
+
+    // Mientras no hay conexión, solo tiene sentido guardar la última
+    // posición (se manda cada poco rato); el resto de mensajes sí se
+    // guardan todos, para no perder nombres ni bloques construidos.
+    if (data["type"] === "state") {
+      const index = this.pendingMessages.findIndex((item) => item["type"] === "state");
+      if (index >= 0) {
+        this.pendingMessages[index] = data;
+        return;
+      }
+    }
+    this.pendingMessages.push(data);
   }
 }

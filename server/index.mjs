@@ -11,7 +11,7 @@ const PORT = Number(process.env.PORT ?? 8787);
 
 const wss = new WebSocketServer({ port: PORT, host: "0.0.0.0" });
 
-/** @type {Map<number, {x:number, z:number, yaw:number}>} */
+/** @type {Map<number, {x:number, z:number, yaw:number, name:string}>} */
 const players = new Map();
 /** @type {Map<string, {shape:string, color:number, x:number, y:number, z:number}>} */
 const blocks = new Map();
@@ -35,7 +35,7 @@ function broadcast(data, exceptWs) {
 wss.on("connection", (ws) => {
   const id = nextPlayerId++;
   ws.playerId = id;
-  players.set(id, { x: 0, z: 0, yaw: 0 });
+  players.set(id, { x: 0, z: 0, yaw: 0, name: "Jugador" });
 
   send(ws, {
     type: "welcome",
@@ -58,9 +58,17 @@ wss.on("connection", (ws) => {
 
     switch (message.type) {
       case "state": {
-        const state = { x: message.x, z: message.z, yaw: message.yaw };
+        const previous = players.get(id);
+        const state = { x: message.x, z: message.z, yaw: message.yaw, name: previous?.name ?? "Jugador" };
         players.set(id, state);
-        broadcast({ type: "state", id, ...state }, ws);
+        broadcast({ type: "state", id, x: state.x, z: state.z, yaw: state.yaw }, ws);
+        break;
+      }
+      case "set_name": {
+        const name = String(message.name ?? "Jugador").slice(0, 16) || "Jugador";
+        const previous = players.get(id) ?? { x: 0, z: 0, yaw: 0, name: "Jugador" };
+        players.set(id, { ...previous, name });
+        broadcast({ type: "player_name", id, name }, ws);
         break;
       }
       case "place_block": {

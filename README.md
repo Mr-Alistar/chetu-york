@@ -21,8 +21,9 @@ npm install
 npm run dev
 ```
 
-Abre la URL que indique Vite (por defecto `http://localhost:5173`). El juego
-entra directamente a la escena:
+Abre la URL que indique Vite (por defecto `http://localhost:5173`). Primero
+pide un nombre de usuario (se muestra sobre tu cápsula, y sobre la de cada
+jugador conectado por LAN); después entra directo a la escena:
 
 - `W, A, S, D` o las flechas direccionales: mover al personaje.
 - Clic derecho + arrastrar el mouse: orientar la cámara; el personaje
@@ -36,12 +37,13 @@ entra directamente a la escena:
   la pantalla, donde se puede arrastrar para explorar lo ya cargado
   (rueda del mouse: zoom); clic afuera lo cierra, clic adentro teletransporta
   al jugador a ese punto.
-- `B`: entra/sale del **modo construcción** (como en Minecraft). Con el
-  panel que aparece abajo (o las teclas `1`-`5` para la forma y `Q`/`E`
-  para el color): clic para construir donde apunta la cámara, `Supr`/
-  `Backspace` para borrar el bloque al que apuntas. Lo que construyes se ve
-  también en el minimapa (puntos de color) y se comparte con quien esté
-  conectado por LAN.
+- `B`: entra/sale del **modo construcción** (como en Minecraft). Mueve el
+  mouse para apuntar a dónde quieres construir (un fantasma translúcido
+  muestra dónde caería); con el panel que aparece abajo (o las teclas
+  `1`-`5` para la forma y `Q`/`E` para el color): clic para construir,
+  `Supr`/`Backspace` para borrar el bloque al que apuntas. Lo que
+  construyes se ve también en el minimapa (puntos de color) y se comparte
+  con quien esté conectado por LAN.
 
 Otros comandos disponibles:
 
