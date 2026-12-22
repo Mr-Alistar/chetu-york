@@ -40,6 +40,7 @@ export class PlayerController {
   }
 
   update(deltaSeconds: number): void {
+    this.updateFacing();
     this.updateHorizontalMovement(deltaSeconds);
     this.updateVerticalMovement(deltaSeconds);
   }
@@ -49,6 +50,13 @@ export class PlayerController {
     this.mesh.position.set(x, 0, z);
     this.verticalVelocity = 0;
     this.isGrounded = true;
+  }
+
+  /** El personaje siempre mira hacia donde apunta la cámara (clic derecho + mouse), no hacia donde camina. */
+  private updateFacing(): void {
+    const targetAngle = this.mouseOrbit.angles.yaw + Math.PI;
+    this.facingAngle = lerpAngle(this.facingAngle, targetAngle, PLAYER_CONFIG.turnLerp);
+    this.mesh.rotation.y = this.facingAngle;
   }
 
   private updateHorizontalMovement(deltaSeconds: number): void {
@@ -81,10 +89,6 @@ export class PlayerController {
     );
     this.mesh.position.x = resolved.x;
     this.mesh.position.z = resolved.z;
-
-    const targetAngle = Math.atan2(moveX, moveZ);
-    this.facingAngle = lerpAngle(this.facingAngle, targetAngle, PLAYER_CONFIG.turnLerp);
-    this.mesh.rotation.y = this.facingAngle;
   }
 
   private updateVerticalMovement(deltaSeconds: number): void {
