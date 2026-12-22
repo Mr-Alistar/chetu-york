@@ -22,8 +22,10 @@ npm run dev
 ```
 
 Abre la URL que indique Vite (por defecto `http://localhost:5173`). Primero
-pide un nombre de usuario (se muestra sobre tu cápsula, y sobre la de cada
-jugador conectado por LAN); después entra directo a la escena:
+pide un nombre de usuario (se muestra sobre tu personaje, y sobre el de
+cada jugador conectado por LAN); después entra directo a la escena. El
+personaje es una figura low-poly articulada (torso, cabeza, brazos y
+piernas) que balancea brazos y piernas al caminar.
 
 - `W, A, S, D` o las flechas direccionales: mover al personaje.
 - Clic derecho sostenido + mover el mouse: orienta la cámara, y el

@@ -111,7 +111,7 @@ export class Game {
       player.update(deltaSeconds);
       camera.update(player.mesh, mouseOrbit.angles);
       buildManager.update();
-      multiplayer.update();
+      multiplayer.update(deltaSeconds);
       this.engine.followShadowTarget(player.mesh.position.x, player.mesh.position.z);
       this.hud.update(deltaSeconds, player.mesh.position.x, player.mesh.position.z);
       minimap.update(

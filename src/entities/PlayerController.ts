@@ -4,21 +4,30 @@ import { PLAYER_CONFIG } from "../core/config";
 import type { InputManager } from "../core/InputManager";
 import type { MouseOrbitInput } from "../core/MouseOrbitInput";
 import { NameTag } from "./NameTag";
+import { buildPlayerMesh, updateWalkAnimation, type PlayerLimbs } from "./PlayerModel";
 import type { WorldManager } from "../world/WorldManager";
 
 const JUMP_SPEED = Math.sqrt(2 * PLAYER_CONFIG.gravity * PLAYER_CONFIG.jumpHeight);
+/** Qué tan rápido avanza el ciclo de caminata por cada metro recorrido (radianes/metro). */
+const WALK_CYCLE_PER_METER = 3.2;
+/** Qué tan rápido aparece/desaparece el balanceo al empezar o dejar de caminar. */
+const WALK_BLEND_SPEED = 8;
 
 /**
- * Personaje placeholder: una cápsula con un indicador de dirección. Camina
- * y salta con el teclado; la dirección de caminata es relativa al ángulo
- * de cámara que controla `MouseOrbitInput` (clic derecho + arrastre).
+ * Personaje low-poly articulado (ver `PlayerModel`), que balancea brazos y
+ * piernas al caminar. Camina y salta con el teclado; la dirección de
+ * caminata es relativa al ángulo de cámara que controla `MouseOrbitInput`
+ * (clic derecho + arrastre).
  */
 export class PlayerController {
   readonly mesh: THREE.Group;
+  private readonly limbs: PlayerLimbs;
 
   private facingAngle: number;
   private verticalVelocity = 0;
   private isGrounded = true;
+  private walkPhase = 0;
+  private walkAmount = 0;
 
   constructor(
     private readonly input: InputManager,
@@ -26,7 +35,9 @@ export class PlayerController {
     private readonly mouseOrbit: MouseOrbitInput,
     playerName: string,
   ) {
-    this.mesh = buildPlayerMesh();
+    const model = buildPlayerMesh();
+    this.mesh = model.group;
+    this.limbs = model.limbs;
     this.mesh.position.set(
       PLAYER_CONFIG.spawnPosition.x,
       0,
@@ -41,8 +52,9 @@ export class PlayerController {
 
   update(deltaSeconds: number): void {
     this.updateFacing();
-    this.updateHorizontalMovement(deltaSeconds);
+    const distanceMoved = this.updateHorizontalMovement(deltaSeconds);
     this.updateVerticalMovement(deltaSeconds);
+    this.updateWalkCycle(deltaSeconds, distanceMoved);
   }
 
   /** Mueve al jugador instantáneamente a (x, z), p. ej. desde el minimapa. */
@@ -59,10 +71,11 @@ export class PlayerController {
     this.mesh.rotation.y = this.facingAngle;
   }
 
-  private updateHorizontalMovement(deltaSeconds: number): void {
+  /** Mueve al jugador y devuelve cuánto avanzó de verdad (tras colisiones), para la animación de caminar. */
+  private updateHorizontalMovement(deltaSeconds: number): number {
     const inputDirection = this.readInputDirection();
     if (inputDirection.lengthSq() === 0) {
-      return;
+      return 0;
     }
     inputDirection.normalize();
 
@@ -80,15 +93,29 @@ export class PlayerController {
     const deltaX = moveX * distance;
     const deltaZ = moveZ * distance;
 
-    const resolved = this.world.resolveMovement(
-      this.mesh.position.x,
-      this.mesh.position.z,
-      deltaX,
-      deltaZ,
-      PLAYER_CONFIG.radius,
-    );
+    const startX = this.mesh.position.x;
+    const startZ = this.mesh.position.z;
+    const resolved = this.world.resolveMovement(startX, startZ, deltaX, deltaZ, PLAYER_CONFIG.radius);
     this.mesh.position.x = resolved.x;
     this.mesh.position.z = resolved.z;
+
+    return Math.hypot(resolved.x - startX, resolved.z - startZ);
+  }
+
+  /** Balancea brazos y piernas mientras camina, apagándose suavemente al detenerse. */
+  private updateWalkCycle(deltaSeconds: number, distanceMoved: number): void {
+    const isWalking = distanceMoved > 0 && this.isGrounded;
+    const target = isWalking ? 1 : 0;
+    this.walkAmount += (target - this.walkAmount) * Math.min(1, WALK_BLEND_SPEED * deltaSeconds);
+
+    if (isWalking) {
+      this.walkPhase += distanceMoved * WALK_CYCLE_PER_METER;
+    }
+
+    if (this.walkAmount < 0.01) {
+      this.walkAmount = 0;
+    }
+    updateWalkAnimation(this.limbs, this.walkPhase, this.walkAmount);
   }
 
   private updateVerticalMovement(deltaSeconds: number): void {
@@ -120,33 +147,6 @@ export class PlayerController {
     if (this.input.moveRight) x += 1;
     return new THREE.Vector2(x, z);
   }
-}
-
-/** Cápsula con un indicador de dirección; la reutiliza también `RemotePlayer`. */
-export function buildPlayerMesh(bodyColor = 0xff6f4a): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "Player";
-
-  const bodyGeometry = new THREE.CapsuleGeometry(
-    PLAYER_CONFIG.radius,
-    PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2,
-    4,
-    8,
-  );
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: bodyColor });
-  const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
-  body.position.y = PLAYER_CONFIG.height / 2;
-  body.castShadow = true;
-  group.add(body);
-
-  const indicatorGeometry = new THREE.ConeGeometry(0.18, 0.5, 6);
-  const indicatorMaterial = new THREE.MeshStandardMaterial({ color: 0xffe14a });
-  const indicator = new THREE.Mesh(indicatorGeometry, indicatorMaterial);
-  indicator.rotation.x = Math.PI / 2;
-  indicator.position.set(0, PLAYER_CONFIG.height - 0.3, PLAYER_CONFIG.radius + 0.2);
-  group.add(indicator);
-
-  return group;
 }
 
 /** Interpola el ángulo más corto entre `from` y `to` (radianes). */

@@ -51,7 +51,7 @@ export class MultiplayerManager {
     this.players.delete(id);
   }
 
-  update(): void {
-    this.players.forEach((player) => player.update());
+  update(deltaSeconds: number): void {
+    this.players.forEach((player) => player.update(deltaSeconds));
   }
 }

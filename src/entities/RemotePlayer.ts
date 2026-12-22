@@ -2,9 +2,15 @@
 import * as THREE from "three";
 import { NETWORK_CONFIG, PLAYER_CONFIG } from "../core/config";
 import { NameTag } from "./NameTag";
-import { buildPlayerMesh } from "./PlayerController";
+import { buildPlayerMesh, updateWalkAnimation, type PlayerLimbs } from "./PlayerModel";
 
 const REMOTE_PLAYER_COLOR = 0x3f8efc;
+/** Qué tan rápido avanza el ciclo de caminata por cada metro recorrido (radianes/metro). */
+const WALK_CYCLE_PER_METER = 3.2;
+/** Qué tan rápido aparece/desaparece el balanceo al empezar o dejar de caminar. */
+const WALK_BLEND_SPEED = 8;
+/** Por debajo de esto se considera "parado" (evita que el lerp de red haga temblar la animación). */
+const MOVING_THRESHOLD = 0.0005;
 
 /**
  * Representa a otro jugador conectado por LAN: la misma cápsula que el
@@ -15,13 +21,18 @@ const REMOTE_PLAYER_COLOR = 0x3f8efc;
 export class RemotePlayer {
   readonly mesh: THREE.Group;
 
+  private readonly limbs: PlayerLimbs;
   private readonly nameTag: NameTag;
   private targetX: number;
   private targetZ: number;
   private targetYaw: number;
+  private walkPhase = 0;
+  private walkAmount = 0;
 
   constructor(x: number, z: number, yaw: number, name: string) {
-    this.mesh = buildPlayerMesh(REMOTE_PLAYER_COLOR);
+    const model = buildPlayerMesh(REMOTE_PLAYER_COLOR);
+    this.mesh = model.group;
+    this.limbs = model.limbs;
     this.mesh.position.set(x, 0, z);
     this.mesh.rotation.y = yaw;
     this.targetX = x;
@@ -42,8 +53,10 @@ export class RemotePlayer {
     this.targetYaw = yaw;
   }
 
-  update(): void {
+  update(deltaSeconds: number): void {
     const t = NETWORK_CONFIG.remoteLerpFactor;
+    const startX = this.mesh.position.x;
+    const startZ = this.mesh.position.z;
     this.mesh.position.x += (this.targetX - this.mesh.position.x) * t;
     this.mesh.position.z += (this.targetZ - this.mesh.position.z) * t;
 
@@ -52,6 +65,25 @@ export class RemotePlayer {
       Math.cos(this.targetYaw - this.mesh.rotation.y),
     );
     this.mesh.rotation.y += delta * t;
+
+    const distanceMoved = Math.hypot(this.mesh.position.x - startX, this.mesh.position.z - startZ);
+    this.updateWalkCycle(deltaSeconds, distanceMoved);
+  }
+
+  /** Balancea brazos y piernas mientras se mueve, igual que el jugador local. */
+  private updateWalkCycle(deltaSeconds: number, distanceMoved: number): void {
+    const isWalking = distanceMoved > MOVING_THRESHOLD;
+    const target = isWalking ? 1 : 0;
+    this.walkAmount += (target - this.walkAmount) * Math.min(1, WALK_BLEND_SPEED * deltaSeconds);
+
+    if (isWalking) {
+      this.walkPhase += distanceMoved * WALK_CYCLE_PER_METER;
+    }
+
+    if (this.walkAmount < 0.01) {
+      this.walkAmount = 0;
+    }
+    updateWalkAnimation(this.limbs, this.walkPhase, this.walkAmount);
   }
 
   dispose(): void {
