@@ -10,6 +10,16 @@ interface CombatTarget {
   mesh: THREE.Object3D;
 }
 
+/** El trazo de un disparo (pistola/francotirador): una línea que se desvanece rápido. */
+interface ShotTracer {
+  line: THREE.Line;
+  material: THREE.LineBasicMaterial;
+  remaining: number;
+}
+
+/** Cuánto dura en pantalla el trazo/destello de un disparo (segundos). */
+const TRACER_DURATION = 0.12;
+
 /**
  * Modo "shooter" (tecla G o el botón en pantalla): tres armas (espada,
  * pistola, francotirador), un botón de PvP independiente (si no está
@@ -36,6 +46,8 @@ export class CombatManager {
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNDC = new THREE.Vector2(0, 0);
+  /** Trazos/destellos de disparo en curso (se van desvaneciendo, ver `update`). */
+  private readonly tracers: ShotTracer[] = [];
 
   private readonly weaponMeshes: Record<WeaponName, THREE.Group>;
 
@@ -48,6 +60,7 @@ export class CombatManager {
 
   constructor(
     container: HTMLElement,
+    private readonly scene: THREE.Scene,
     private readonly camera: THREE.PerspectiveCamera,
     private readonly canvasElement: HTMLElement,
     private readonly playerMesh: THREE.Group,
@@ -160,6 +173,8 @@ export class CombatManager {
   }
 
   update(deltaSeconds: number): void {
+    this.updateTracers(deltaSeconds);
+
     if (this.cooldownRemaining > 0) {
       this.cooldownRemaining -= deltaSeconds;
     }
@@ -244,16 +259,65 @@ export class CombatManager {
   }
 
   /** Pistola/francotirador: un rayo desde la cámara hacia donde apunta la cruz (la posición del mouse). */
-  private hitscanAttack(_weapon: WeaponName, range: number, damage: number): void {
+  private hitscanAttack(weapon: WeaponName, range: number, damage: number): void {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.raycastTargets, true);
     const hit = hits.find((entry) => entry.distance <= range);
+
+    const muzzle = this.muzzleWorldPosition(weapon);
+    const endPoint = hit
+      ? hit.point.clone()
+      : this.raycaster.ray.origin.clone().addScaledVector(this.raycaster.ray.direction, range);
+    this.spawnTracer(muzzle, endPoint);
+
     if (!hit) {
       return;
     }
     const id = findPlayerId(hit.object);
     if (id !== null) {
       this.network?.sendDamage(id, damage);
+    }
+  }
+
+  /** Dónde sale el disparo: la punta del arma equipada, en coordenadas del mundo. */
+  private muzzleWorldPosition(weapon: WeaponName): THREE.Vector3 {
+    const mesh = this.weaponMeshes[weapon];
+    const tip = new THREE.Vector3(0, 0, weapon === "rifle" ? 0.5 : 0.18);
+    mesh.updateMatrixWorld(true);
+    return mesh.localToWorld(tip);
+  }
+
+  /** Destello/trazo de un disparo: una línea que aparece de golpe y se desvanece casi al instante. */
+  private spawnTracer(from: THREE.Vector3, to: THREE.Vector3): void {
+    const geometry = new THREE.BufferGeometry().setFromPoints([from, to]);
+    const material = new THREE.LineBasicMaterial({
+      color: 0xfff6b0,
+      transparent: true,
+      opacity: 1,
+      depthTest: false,
+    });
+    const line = new THREE.Line(geometry, material);
+    line.renderOrder = 998;
+    this.scene.add(line);
+    this.tracers.push({ line, material, remaining: TRACER_DURATION });
+  }
+
+  /** Apaga y descarta los trazos de disparo que ya terminaron de desvanecerse. */
+  private updateTracers(deltaSeconds: number): void {
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const tracer = this.tracers[i];
+      if (!tracer) {
+        continue;
+      }
+      tracer.remaining -= deltaSeconds;
+      if (tracer.remaining <= 0) {
+        this.scene.remove(tracer.line);
+        tracer.line.geometry.dispose();
+        tracer.material.dispose();
+        this.tracers.splice(i, 1);
+        continue;
+      }
+      tracer.material.opacity = tracer.remaining / TRACER_DURATION;
     }
   }
 

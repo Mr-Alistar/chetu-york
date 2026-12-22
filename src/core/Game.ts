@@ -64,7 +64,14 @@ export class Game {
     buildManager.setRaycastTargets([world.group, buildManager.group]);
     world.setExtraColliders(() => buildManager.getCollisionAABBs());
 
-    const combatManager = new CombatManager(this.container, this.engine.camera, this.engine.renderer.domElement, player.mesh, null);
+    const combatManager = new CombatManager(
+      this.container,
+      this.engine.scene,
+      this.engine.camera,
+      this.engine.renderer.domElement,
+      player.mesh,
+      null,
+    );
     combatManager.setRaycastTargets([multiplayer.group]);
     combatManager.setTargetsProvider(() => multiplayer.getTargets());
     combatManager.setOnRespawn(() => {
