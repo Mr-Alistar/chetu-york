@@ -1,4 +1,5 @@
 // src/core/Game.ts
+import { CombatManager } from "../entities/CombatManager";
 import { CAMERA_MODE_LABELS, CAMERA_MODE_ORDER, FollowCamera } from "../entities/FollowCamera";
 import { MultiplayerManager } from "../entities/MultiplayerManager";
 import { PlayerController } from "../entities/PlayerController";
@@ -8,7 +9,7 @@ import { Hud } from "../ui/Hud";
 import { MiniMap } from "../ui/MiniMap";
 import { BuildManager } from "../world/BuildManager";
 import { WorldManager } from "../world/WorldManager";
-import { CAMERA_CONFIG, NETWORK_CONFIG, OVERVIEW_DATA_URL } from "./config";
+import { CAMERA_CONFIG, NETWORK_CONFIG, OVERVIEW_DATA_URL, PLAYER_CONFIG } from "./config";
 import { Engine } from "./Engine";
 import { InputManager } from "./InputManager";
 import { MouseOrbitInput } from "./MouseOrbitInput";
@@ -62,6 +63,21 @@ export class Game {
     buildManager.setRaycastTargets([world.group, buildManager.group]);
     world.setExtraColliders(() => buildManager.getCollisionAABBs());
 
+    const combatManager = new CombatManager(this.container, this.engine.camera, this.engine.renderer.domElement, player.mesh, null);
+    combatManager.setRaycastTargets([multiplayer.group]);
+    combatManager.setTargetsProvider(() => multiplayer.getTargets());
+    combatManager.setOnRespawn(() => {
+      player.teleportTo(PLAYER_CONFIG.spawnPosition.x, PLAYER_CONFIG.spawnPosition.z);
+      camera.snapTo(player.mesh, mouseOrbit.angles);
+    });
+    // Construcción y combate son mutuamente excluyentes (comparten teclas: 1-9, Shift).
+    buildManager.setOnEnableChange((enabled) => {
+      if (enabled) combatManager.setEnabled(false);
+    });
+    combatManager.setOnEnableChange((enabled) => {
+      if (enabled) buildManager.setEnabled(false);
+    });
+
     const network = new NetworkClient({
       onWelcome: (_selfId, players, blocks) => {
         players.forEach((state) => {
@@ -77,8 +93,14 @@ export class Game {
       onState: (state) => multiplayer.addOrUpdate(state),
       onPlaceBlock: (block) => buildManager.placeBlockFromNetwork(block),
       onRemoveBlock: (id) => buildManager.removeBlockFromNetwork(id),
+      onDamage: (message) => {
+        if (message.targetId === network.selfId) {
+          combatManager.takeDamage(message.amount);
+        }
+      },
     });
     buildManager.setNetwork(network);
+    combatManager.setNetwork(network);
     network.sendName(playerName);
 
     if (TouchControls.isTouchDevice()) {
@@ -111,6 +133,7 @@ export class Game {
       player.update(deltaSeconds);
       camera.update(player.mesh, mouseOrbit.angles);
       buildManager.update();
+      combatManager.update(deltaSeconds);
       multiplayer.update(deltaSeconds);
       this.engine.followShadowTarget(player.mesh.position.x, player.mesh.position.z);
       this.hud.update(deltaSeconds, player.mesh.position.x, player.mesh.position.z);
@@ -129,6 +152,9 @@ export class Game {
           player.mesh.position.y,
           player.mesh.position.z,
           player.mesh.rotation.y,
+          combatManager.getHealth(),
+          combatManager.isPvpEnabled(),
+          combatManager.getWeaponForNetwork(),
         );
       }
     });

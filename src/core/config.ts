@@ -171,6 +171,27 @@ export const BUILD_CONFIG = {
 };
 
 /**
+ * Modo "shooter" (tecla G o el botón en pantalla): tres armas elegibles,
+ * cada jugador decide si puede recibir daño con el botón de PvP — si no lo
+ * tiene activado, ningún disparo ni golpe le hace daño. El daño y la
+ * detección de impacto se calculan en el cliente que ataca y se avisan por
+ * red (mismo esquema "confiado" que ya usan los bloques construidos).
+ */
+export const COMBAT_CONFIG = {
+  weapons: ["sword", "pistol", "rifle"] as const,
+  weaponLabels: {
+    sword: "Espada",
+    pistol: "Pistola",
+    rifle: "Francotirador",
+  },
+  maxHealth: 100,
+  respawnDelaySeconds: 2.5,
+  sword: { damage: 34, range: 2.2, halfAngleDeg: 55, cooldown: 0.5 },
+  pistol: { damage: 18, range: 90, cooldown: 0.28 },
+  rifle: { damage: 50, range: 300, cooldown: 1.1, zoomFov: 22 },
+};
+
+/**
  * Controles táctiles (celular/tablet): un joystick virtual para moverse,
  * arrastrar con el dedo para mirar alrededor (equivale al clic derecho del
  * mouse) y botones para saltar, cambiar de cámara y construir. Solo se

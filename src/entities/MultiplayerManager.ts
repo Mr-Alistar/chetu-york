@@ -26,13 +26,21 @@ export class MultiplayerManager {
     const existing = this.players.get(state.id);
     if (existing) {
       existing.setTarget(state.x, state.y, state.z, state.yaw);
+      existing.applyCombatState(state.pvpEnabled, state.health);
       return;
     }
 
     const name = this.pendingNames.get(state.id) ?? DEFAULT_NAME;
     const player = new RemotePlayer(state.x, state.y, state.z, state.yaw, name);
+    player.applyCombatState(state.pvpEnabled, state.health);
+    player.mesh.userData["playerId"] = state.id;
     this.players.set(state.id, player);
     this.group.add(player.mesh);
+  }
+
+  /** Para el modo combate: a quién se le puede pegar/disparar (id + su malla). */
+  getTargets(): { id: number; mesh: THREE.Object3D }[] {
+    return Array.from(this.players.entries()).map(([id, player]) => ({ id, mesh: player.mesh }));
   }
 
   setName(id: number, name: string): void {

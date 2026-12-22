@@ -76,7 +76,7 @@ function broadcast(data, exceptWs) {
 wss.on("connection", (ws) => {
   const id = nextPlayerId++;
   ws.playerId = id;
-  players.set(id, { x: 0, y: 0, z: 0, yaw: 0, name: "Jugador" });
+  players.set(id, { x: 0, y: 0, z: 0, yaw: 0, health: 100, pvpEnabled: false, weapon: -1, name: "Jugador" });
 
   send(ws, {
     type: "welcome",
@@ -105,15 +105,48 @@ wss.on("connection", (ws) => {
           y: message.y ?? 0,
           z: message.z,
           yaw: message.yaw,
+          health: message.health ?? 100,
+          pvpEnabled: Boolean(message.pvpEnabled),
+          weapon: message.weapon ?? -1,
           name: previous?.name ?? "Jugador",
         };
         players.set(id, state);
-        broadcast({ type: "state", id, x: state.x, y: state.y, z: state.z, yaw: state.yaw }, ws);
+        broadcast(
+          {
+            type: "state",
+            id,
+            x: state.x,
+            y: state.y,
+            z: state.z,
+            yaw: state.yaw,
+            health: state.health,
+            pvpEnabled: state.pvpEnabled,
+            weapon: state.weapon,
+          },
+          ws,
+        );
+        break;
+      }
+      case "damage": {
+        const targetId = Number(message.targetId);
+        const amount = Number(message.amount);
+        if (Number.isFinite(targetId) && Number.isFinite(amount)) {
+          broadcast({ type: "damage", targetId, amount }, ws);
+        }
         break;
       }
       case "set_name": {
         const name = String(message.name ?? "Jugador").slice(0, 16) || "Jugador";
-        const previous = players.get(id) ?? { x: 0, z: 0, yaw: 0, name: "Jugador" };
+        const previous = players.get(id) ?? {
+          x: 0,
+          y: 0,
+          z: 0,
+          yaw: 0,
+          health: 100,
+          pvpEnabled: false,
+          weapon: -1,
+          name: "Jugador",
+        };
         players.set(id, { ...previous, name });
         broadcast({ type: "player_name", id, name }, ws);
         break;

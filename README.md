@@ -56,6 +56,17 @@ piernas) que balancea brazos y piernas al caminar.
   el minimapa (puntos de color), se comparte con quien esté conectado por
   LAN y se guarda en el servidor (`server/world-data.json`), así que
   sigue ahí aunque se reinicie.
+- `G`: entra/sale del **modo combate** (shooter). Tres armas elegibles con
+  el panel de abajo (o `1`-`3`): espada (cuerpo a cuerpo, clic para
+  golpear a quien esté cerca y de frente), pistola y francotirador (clic
+  para disparar hacia donde apunta la cruz; con el francotirador, clic
+  derecho sostenido hace zoom para apuntar mejor). Construcción y combate
+  son excluyentes: activar uno desactiva el otro.
+- Botón **PvP** (abajo a la izquierda): mientras no lo actives, nadie
+  puede hacerte daño (ni con espada ni disparos), sin importar que estés
+  en modo combate o no. Con el PvP activado se ve una barra de vida sobre
+  tu nombre (y sobre el de cualquier otro jugador que también lo tenga
+  activado); al llegar a 0 mueres y reapareces a los pocos segundos.
 
 ### Celular / tablet
 

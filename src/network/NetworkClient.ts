@@ -7,8 +7,17 @@ export interface RemotePlayerState {
   y: number;
   z: number;
   yaw: number;
+  health: number;
+  pvpEnabled: boolean;
+  /** Índice del arma equipada (ver `COMBAT_CONFIG.weapons`), o -1 si no está en modo combate. */
+  weapon: number;
   /** Solo viene en la lista inicial de `welcome`, no en cada "state". */
   name?: string;
+}
+
+export interface DamageMessage {
+  targetId: number;
+  amount: number;
 }
 
 export interface NetworkBlock {
@@ -30,6 +39,8 @@ export interface NetworkHandlers {
   onState?: (state: RemotePlayerState) => void;
   onPlaceBlock?: (block: NetworkBlock) => void;
   onRemoveBlock?: (id: string) => void;
+  /** Alguien le hizo daño a un jugador (puede ser uno mismo: hay que comparar `targetId` con `selfId`). */
+  onDamage?: (message: DamageMessage) => void;
 }
 
 /**
@@ -111,6 +122,9 @@ export class NetworkClient {
       case "remove_block":
         this.handlers.onRemoveBlock?.(message["id"] as string);
         break;
+      case "damage":
+        this.handlers.onDamage?.(message as unknown as DamageMessage);
+        break;
       default:
         break;
     }
@@ -120,8 +134,21 @@ export class NetworkClient {
     this.send({ type: "set_name", name });
   }
 
-  sendState(x: number, y: number, z: number, yaw: number): void {
-    this.send({ type: "state", x, y, z, yaw });
+  sendState(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    health: number,
+    pvpEnabled: boolean,
+    weapon: number,
+  ): void {
+    this.send({ type: "state", x, y, z, yaw, health, pvpEnabled, weapon });
+  }
+
+  /** Avisa que se le hizo `amount` de daño a `targetId` (el propio cliente del objetivo decide si lo acepta). */
+  sendDamage(targetId: number, amount: number): void {
+    this.send({ type: "damage", targetId, amount });
   }
 
   sendPlaceBlock(block: NetworkBlock): void {

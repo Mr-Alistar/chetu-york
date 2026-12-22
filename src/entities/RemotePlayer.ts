@@ -1,6 +1,6 @@
 // src/entities/RemotePlayer.ts
 import * as THREE from "three";
-import { NETWORK_CONFIG, PLAYER_CONFIG } from "../core/config";
+import { COMBAT_CONFIG, NETWORK_CONFIG, PLAYER_CONFIG } from "../core/config";
 import { NameTag } from "./NameTag";
 import { buildPlayerMesh, updateWalkAnimation, type PlayerLimbs } from "./PlayerModel";
 
@@ -47,6 +47,11 @@ export class RemotePlayer {
 
   setName(name: string): void {
     this.nameTag.setText(name);
+  }
+
+  /** Muestra la barra de vida bajo el nombre solo si ese jugador tiene el PvP activado. */
+  applyCombatState(pvpEnabled: boolean, health: number): void {
+    this.nameTag.setHealth(pvpEnabled ? health / COMBAT_CONFIG.maxHealth : null);
   }
 
   setTarget(x: number, y: number, z: number, yaw: number): void {

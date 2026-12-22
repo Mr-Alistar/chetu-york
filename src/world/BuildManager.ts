@@ -55,6 +55,7 @@ export class BuildManager {
   private readonly pointerNDC = new THREE.Vector2(0, 0);
   /** Con Shift sostenido se desactiva el imán, para colocar libremente sin pegarse a la rejilla de otro bloque. */
   private shiftHeld = false;
+  private onEnableChange: ((enabled: boolean) => void) | null = null;
 
   private ghost: THREE.Mesh | null = null;
   private ghostShape: ShapeName | null = null;
@@ -100,11 +101,19 @@ export class BuildManager {
     return this.enabled;
   }
 
+  /** Se llama cuando este modo se activa, para que Game.ts pueda apagar el modo combate (y viceversa). */
+  setOnEnableChange(callback: (enabled: boolean) => void): void {
+    this.onEnableChange = callback;
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     this.panel.style.display = enabled ? "flex" : "none";
     if (!enabled && this.ghost) {
       this.ghost.visible = false;
+    }
+    if (enabled) {
+      this.onEnableChange?.(true);
     }
   }
 
