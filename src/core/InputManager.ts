@@ -1,10 +1,16 @@
 // src/core/InputManager.ts
 
-/** Estado de entrada del jugador: movimiento WASD / flechas y salto (espacio). */
+/**
+ * Estado de entrada del jugador: movimiento WASD / flechas y salto
+ * (espacio) desde teclado, más un eje de movimiento "virtual" que puede
+ * poner el joystick táctil (ver `TouchControls`), sumado al del teclado.
+ */
 export class InputManager {
   private readonly pressedKeys = new Set<string>();
   private jumpRequested = false;
   private cameraCycleRequested = false;
+  private touchAxisX = 0;
+  private touchAxisZ = 0;
 
   constructor() {
     window.addEventListener("keydown", this.handleKeyDown);
@@ -59,6 +65,30 @@ export class InputManager {
       return true;
     }
     return false;
+  }
+
+  /** Simula una pulsación de espacio (botón de salto táctil). */
+  requestJump(): void {
+    this.jumpRequested = true;
+  }
+
+  /** Simula una pulsación de "C" (botón de cámara táctil). */
+  requestCameraCycle(): void {
+    this.cameraCycleRequested = true;
+  }
+
+  /** Eje de movimiento del joystick táctil, cada componente entre -1 y 1. */
+  get touchMoveAxisX(): number {
+    return this.touchAxisX;
+  }
+
+  get touchMoveAxisZ(): number {
+    return this.touchAxisZ;
+  }
+
+  setTouchMoveAxis(x: number, z: number): void {
+    this.touchAxisX = x;
+    this.touchAxisZ = z;
   }
 
   dispose(): void {

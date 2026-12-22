@@ -223,3 +223,80 @@ canvas.minimap.minimap--expanded:active {
 .name-prompt__button:hover {
   background: #ff825f;
 }
+
+.build-panel__tool {
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #e9e4d8;
+  color: #2a2420;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  touch-action: none;
+}
+
+.touch-controls__look-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+.touch-controls__joystick-base {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  pointer-events: auto;
+}
+
+.touch-controls__joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: rgba(255, 111, 74, 0.85);
+  pointer-events: none;
+  transition: transform 0.03s linear;
+}
+
+.touch-controls__buttons {
+  position: fixed;
+  right: 14px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.touch-controls__button {
+  pointer-events: auto;
+  padding: 12px 16px;
+  min-width: 76px;
+  border: none;
+  border-radius: 24px;
+  background: rgba(27, 43, 52, 0.55);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.touch-controls__button--accent {
+  background: rgba(255, 111, 74, 0.85);
+}

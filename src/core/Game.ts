@@ -12,6 +12,7 @@ import { CAMERA_CONFIG, NETWORK_CONFIG, OVERVIEW_DATA_URL } from "./config";
 import { Engine } from "./Engine";
 import { InputManager } from "./InputManager";
 import { MouseOrbitInput } from "./MouseOrbitInput";
+import { TouchControls } from "./TouchControls";
 
 /** Orquesta el mundo, el personaje, la cámara y el HUD en el bucle principal. */
 export class Game {
@@ -78,6 +79,10 @@ export class Game {
     });
     buildManager.setNetwork(network);
     network.sendName(playerName);
+
+    if (TouchControls.isTouchDevice()) {
+      new TouchControls(this.container, this.input, mouseOrbit, buildManager);
+    }
 
     const minimap = new MiniMap(this.container, (x, z) => {
       player.teleportTo(x, z);

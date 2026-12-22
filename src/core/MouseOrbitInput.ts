@@ -40,6 +40,13 @@ export class MouseOrbitInput {
     return { yaw: this.yaw, pitch: this.pitch };
   }
 
+  /** Igual que arrastrar con el mouse, pero con deltas ya en radianes (p. ej. controles táctiles). */
+  applyLookDelta(deltaYaw: number, deltaPitch: number): void {
+    this.yaw -= deltaYaw;
+    this.pitch -= deltaPitch;
+    this.pitch = Math.min(this.maxPitch, Math.max(this.minPitch, this.pitch));
+  }
+
   private readonly preventContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
   };

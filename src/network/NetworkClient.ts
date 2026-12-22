@@ -17,6 +17,8 @@ export interface NetworkBlock {
   x: number;
   y: number;
   z: number;
+  rotationY?: number;
+  scale?: number;
 }
 
 export interface NetworkHandlers {

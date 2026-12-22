@@ -78,6 +78,8 @@ wss.on("connection", (ws) => {
           x: message.x,
           y: message.y,
           z: message.z,
+          rotationY: message.rotationY ?? 0,
+          scale: message.scale ?? 1,
         };
         blocks.set(message.id, block);
         broadcast({ type: "place_block", id: message.id, ...block }, ws);

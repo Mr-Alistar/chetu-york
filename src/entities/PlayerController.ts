@@ -108,8 +108,8 @@ export class PlayerController {
   }
 
   private readInputDirection(): THREE.Vector2 {
-    let x = 0;
-    let z = 0;
+    let x = this.input.touchMoveAxisX;
+    let z = this.input.touchMoveAxisZ;
     if (this.input.moveForward) z -= 1;
     if (this.input.moveBackward) z += 1;
     if (this.input.moveLeft) x -= 1;

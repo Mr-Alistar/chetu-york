@@ -158,4 +158,24 @@ export const BUILD_CONFIG = {
   /** Alcance máximo (metros) para colocar al apuntar al vacío (p. ej. el cielo). */
   maxPlaceDistance: 12,
   ghostOpacity: 0.55,
+  /** Tamaño base de una pieza (metros); al apuntar a una ya puesta, se "imanta" a su rejilla. */
+  unitSize: 1,
+  /** Cuánto gira cada pulsación de rotar (grados). */
+  rotationStepDeg: 15,
+  /** Factor de escala por pulsación (multiplica o divide por este valor). */
+  scaleStep: 1.1,
+  minScale: 0.25,
+  maxScale: 4,
+};
+
+/**
+ * Controles táctiles (celular/tablet): un joystick virtual para moverse,
+ * arrastrar con el dedo para mirar alrededor (equivale al clic derecho del
+ * mouse) y botones para saltar, cambiar de cámara y construir. Solo se
+ * muestran si el dispositivo tiene pantalla táctil.
+ */
+export const TOUCH_CONFIG = {
+  joystickRadiusPx: 48,
+  joystickDeadZone: 0.15,
+  lookSensitivity: 0.0035,
 };

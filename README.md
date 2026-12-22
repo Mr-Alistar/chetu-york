@@ -40,10 +40,26 @@ jugador conectado por LAN); después entra directo a la escena:
 - `B`: entra/sale del **modo construcción** (como en Minecraft). Mueve el
   mouse para apuntar a dónde quieres construir (un fantasma translúcido
   muestra dónde caería); con el panel que aparece abajo (o las teclas
-  `1`-`5` para la forma y `Q`/`E` para el color): clic para construir,
-  `Supr`/`Backspace` para borrar el bloque al que apuntas. Lo que
-  construyes se ve también en el minimapa (puntos de color) y se comparte
-  con quien esté conectado por LAN.
+  `1`-`5` para la forma, `Q`/`E` para el color, `R` para rotar y `+`/`-`
+  para la escala): clic para construir, `Supr`/`Backspace` para borrar el
+  bloque al que apuntas. Al apuntar a un bloque ya puesto, el siguiente se
+  "imanta" exactamente contra esa cara (como las caras de un bloque de
+  Minecraft), en vez de quedar a mitad de camino. Lo que construyes se ve
+  también en el minimapa (puntos de color) y se comparte con quien esté
+  conectado por LAN.
+
+### Celular / tablet
+
+Si abres la URL desde un dispositivo con pantalla táctil, aparecen
+controles en pantalla automáticamente (no hace falta nada extra):
+
+- Joystick (abajo a la izquierda): moverse.
+- Arrastrar el dedo por el resto de la pantalla: mirar alrededor (equivale
+  al clic derecho + arrastre del mouse).
+- Botones (abajo a la derecha): Saltar, Cámara y Construir; con el modo
+  construcción activo aparecen además "Poner" y "Quitar" (equivalen al
+  clic izquierdo y a `Supr`). El panel de formas/colores/rotar/escala es
+  el mismo que en escritorio, y sus botones ya responden al tacto.
 
 Otros comandos disponibles:
 

@@ -9,6 +9,7 @@ interface PlacedBlock {
   mesh: THREE.Mesh;
   shape: ShapeName;
   color: number;
+  scale: number;
 }
 
 export interface MinimapBlock {
@@ -17,10 +18,18 @@ export interface MinimapBlock {
   color: string;
 }
 
+interface AxisSnap {
+  name: "x" | "y" | "z";
+  sign: number;
+}
+
 /**
  * Modo construcción (tecla B), como en Minecraft: coloca formas geométricas
- * de un color elegible apuntando con la cámara. Los bloques se comparten
- * con el resto de jugadores conectados vía `NetworkClient` (si hay uno).
+ * de un color, rotación y escala elegibles, apuntando con el mouse. Al
+ * apuntar a un bloque ya puesto, el siguiente se "imanta" a su rejilla
+ * (como las caras de un bloque de Minecraft) en vez de quedar a mitad de
+ * camino. Los bloques se comparten con el resto de jugadores conectados
+ * vía `NetworkClient` (si hay uno).
  */
 export class BuildManager {
   readonly group: THREE.Group;
@@ -28,6 +37,8 @@ export class BuildManager {
   private enabled = false;
   private shapeIndex = 0;
   private colorIndex = 0;
+  private rotationY = 0;
+  private scale = 1;
 
   private readonly blocks = new Map<string, PlacedBlock>();
   private readonly raycaster = new THREE.Raycaster();
@@ -96,6 +107,39 @@ export class BuildManager {
     this.ghost.position.copy(this.raycastPlacementPoint());
   }
 
+  /** Gira la pieza actual (fantasma y las que se coloquen después). */
+  rotate(): void {
+    this.rotationY += THREE.MathUtils.degToRad(BUILD_CONFIG.rotationStepDeg);
+    this.rotationY %= Math.PI * 2;
+    if (this.ghost) {
+      this.ghost.rotation.y = this.rotationY;
+    }
+  }
+
+  scaleUp(): void {
+    this.scale = Math.min(BUILD_CONFIG.maxScale, this.scale * BUILD_CONFIG.scaleStep);
+    if (this.ghost) {
+      this.ghost.scale.setScalar(this.scale);
+    }
+  }
+
+  scaleDown(): void {
+    this.scale = Math.max(BUILD_CONFIG.minScale, this.scale / BUILD_CONFIG.scaleStep);
+    if (this.ghost) {
+      this.ghost.scale.setScalar(this.scale);
+    }
+  }
+
+  /** Construye donde apunta el mouse en este momento (para botones táctiles). */
+  placeHere(): void {
+    this.placeAtCursor();
+  }
+
+  /** Borra el bloque al que apunta el mouse en este momento (botones táctiles). */
+  removeHere(): void {
+    this.removeAtCursor();
+  }
+
   /** Bloques puestos, para dibujarlos también en el minimapa. */
   getBlocksForMinimap(): MinimapBlock[] {
     return Array.from(this.blocks.values()).map((entry) => ({
@@ -107,7 +151,16 @@ export class BuildManager {
 
   /** Agrega un bloque que otro jugador construyó (no reenvía por red). */
   placeBlockFromNetwork(block: NetworkBlock): void {
-    this.spawnBlock(block.id, (block.shape as ShapeName) ?? "cube", block.color, block.x, block.y, block.z);
+    this.spawnBlock(
+      block.id,
+      (block.shape as ShapeName) ?? "cube",
+      block.color,
+      block.x,
+      block.y,
+      block.z,
+      block.rotationY ?? 0,
+      block.scale ?? 1,
+    );
   }
 
   /** Quita un bloque que otro jugador borró (no reenvía por red). */
@@ -116,10 +169,7 @@ export class BuildManager {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.repeat) {
-      return;
-    }
-    if (event.code === "KeyB") {
+    if (event.code === "KeyB" && !event.repeat) {
       this.setEnabled(!this.enabled);
       return;
     }
@@ -127,19 +177,44 @@ export class BuildManager {
       return;
     }
 
-    if (event.code.startsWith("Digit")) {
+    if (!event.repeat && event.code.startsWith("Digit")) {
       const shapeNumber = Number(event.code.replace("Digit", ""));
       if (shapeNumber >= 1 && shapeNumber <= BUILD_CONFIG.shapes.length) {
         this.selectShape(shapeNumber - 1);
       }
       return;
     }
-    if (event.code === "KeyQ") {
-      this.selectColor((this.colorIndex - 1 + BUILD_CONFIG.colors.length) % BUILD_CONFIG.colors.length);
-    } else if (event.code === "KeyE") {
-      this.selectColor((this.colorIndex + 1) % BUILD_CONFIG.colors.length);
-    } else if (event.code === "Delete" || event.code === "Backspace") {
-      this.removeAtCursor();
+
+    switch (event.code) {
+      case "KeyQ":
+        if (!event.repeat) {
+          this.selectColor((this.colorIndex - 1 + BUILD_CONFIG.colors.length) % BUILD_CONFIG.colors.length);
+        }
+        break;
+      case "KeyE":
+        if (!event.repeat) {
+          this.selectColor((this.colorIndex + 1) % BUILD_CONFIG.colors.length);
+        }
+        break;
+      case "KeyR":
+        this.rotate();
+        break;
+      case "Equal":
+      case "NumpadAdd":
+        this.scaleUp();
+        break;
+      case "Minus":
+      case "NumpadSubtract":
+        this.scaleDown();
+        break;
+      case "Delete":
+      case "Backspace":
+        if (!event.repeat) {
+          this.removeAtCursor();
+        }
+        break;
+      default:
+        break;
     }
   };
 
@@ -181,8 +256,17 @@ export class BuildManager {
     const color = this.currentColor();
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-    this.spawnBlock(id, shape, color, point.x, point.y, point.z);
-    this.network?.sendPlaceBlock({ id, shape, color, x: point.x, y: point.y, z: point.z });
+    this.spawnBlock(id, shape, color, point.x, point.y, point.z, this.rotationY, this.scale);
+    this.network?.sendPlaceBlock({
+      id,
+      shape,
+      color,
+      x: point.x,
+      y: point.y,
+      z: point.z,
+      rotationY: this.rotationY,
+      scale: this.scale,
+    });
   }
 
   private removeAtCursor(): void {
@@ -196,18 +280,29 @@ export class BuildManager {
     this.network?.sendRemoveBlock(id);
   }
 
-  private spawnBlock(id: string, shape: ShapeName, color: number, x: number, y: number, z: number): void {
+  private spawnBlock(
+    id: string,
+    shape: ShapeName,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    rotationY: number,
+    scale: number,
+  ): void {
     if (this.blocks.has(id)) {
       return;
     }
     const mesh = new THREE.Mesh(createShapeGeometry(shape), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
     mesh.position.set(x, y, z);
+    mesh.rotation.y = rotationY;
+    mesh.scale.setScalar(scale);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData["blockId"] = id;
 
     this.group.add(mesh);
-    this.blocks.set(id, { mesh, shape, color });
+    this.blocks.set(id, { mesh, shape, color, scale });
   }
 
   private despawnBlock(id: string): void {
@@ -230,6 +325,16 @@ export class BuildManager {
     if (hit) {
       const localNormal = hit.face?.normal ?? new THREE.Vector3(0, 1, 0);
       const normal = localNormal.clone().transformDirection(hit.object.matrixWorld);
+
+      // "Imán": si se apunta a un bloque ya puesto, la nueva pieza se
+      // ajusta exactamente contra esa cara (como en Minecraft) en vez de
+      // quedar a la posición exacta del rayo.
+      const targetId = hit.object.userData["blockId"] as string | undefined;
+      const target = targetId ? this.blocks.get(targetId) : undefined;
+      if (target) {
+        return this.snapToBlock(target, normal);
+      }
+
       // Algunas vías reales quedan con el devanado invertido (ver
       // RoadBuilder.ts) y su normal geométrica apunta hacia abajo; forzar
       // que la normal de colocación siempre mire "hacia arriba" evita que
@@ -237,15 +342,29 @@ export class BuildManager {
       if (normal.y < 0) {
         normal.negate();
       }
-      const point = hit.point.clone().addScaledVector(normal, 0.5);
-      point.y = Math.max(point.y, 0.5);
+      const halfSize = (this.scale * BUILD_CONFIG.unitSize) / 2;
+      const point = hit.point.clone().addScaledVector(normal, halfSize);
+      point.y = Math.max(point.y, halfSize);
       return point;
     }
 
+    const halfSize = (this.scale * BUILD_CONFIG.unitSize) / 2;
     const forward = new THREE.Vector3();
     this.camera.getWorldDirection(forward);
     const point = this.camera.position.clone().addScaledVector(forward, BUILD_CONFIG.maxPlaceDistance);
-    point.y = Math.max(point.y, 0.5);
+    point.y = Math.max(point.y, halfSize);
+    return point;
+  }
+
+  /** Ajusta la posición para que la nueva pieza quede pegada a `target`, cara a cara. */
+  private snapToBlock(target: PlacedBlock, normal: THREE.Vector3): THREE.Vector3 {
+    const axis = dominantAxis(normal);
+    const existingHalf = (target.scale * BUILD_CONFIG.unitSize) / 2;
+    const newHalf = (this.scale * BUILD_CONFIG.unitSize) / 2;
+
+    const point = target.mesh.position.clone();
+    point[axis.name] += axis.sign * (existingHalf + newHalf);
+    point.y = Math.max(point.y, newHalf);
     return point;
   }
 
@@ -269,6 +388,8 @@ export class BuildManager {
       depthWrite: false,
     });
     this.ghost = new THREE.Mesh(createShapeGeometry(shape), material);
+    this.ghost.rotation.y = this.rotationY;
+    this.ghost.scale.setScalar(this.scale);
     this.scene.add(this.ghost);
     this.ghostShape = shape;
     this.ghostColor = color;
@@ -302,14 +423,32 @@ export class BuildManager {
       this.colorButtons.push(button);
     });
 
+    const transformRow = document.createElement("div");
+    transformRow.className = "build-panel__row";
+    transformRow.append(
+      this.createToolButton("⟳ Rotar", () => this.rotate()),
+      this.createToolButton("− Escala", () => this.scaleDown()),
+      this.createToolButton("+ Escala", () => this.scaleUp()),
+    );
+
     const hint = document.createElement("div");
     hint.className = "build-panel__hint";
-    hint.textContent = "Clic: construir · Supr: borrar · 1-5: forma · Q/E: color · B: salir";
+    hint.textContent =
+      "Clic: construir · Supr: borrar · 1-5: forma · Q/E: color · R: rotar · +/-: escala · B: salir";
 
-    panel.append(shapesRow, colorsRow, hint);
+    panel.append(shapesRow, colorsRow, transformRow, hint);
     panel.style.display = "none";
     this.updateSelectionStyles();
     return panel;
+  }
+
+  private createToolButton(label: string, onClick: () => void): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "build-panel__tool";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
   }
 
   private updateSelectionStyles(): void {
@@ -320,6 +459,20 @@ export class BuildManager {
       button.classList.toggle("is-selected", index === this.colorIndex);
     });
   }
+}
+
+function dominantAxis(normal: THREE.Vector3): AxisSnap {
+  const absX = Math.abs(normal.x);
+  const absY = Math.abs(normal.y);
+  const absZ = Math.abs(normal.z);
+
+  if (absY >= absX && absY >= absZ) {
+    return { name: "y", sign: normal.y >= 0 ? 1 : -1 };
+  }
+  if (absX >= absZ) {
+    return { name: "x", sign: normal.x >= 0 ? 1 : -1 };
+  }
+  return { name: "z", sign: normal.z >= 0 ? 1 : -1 };
 }
 
 function createShapeGeometry(shape: ShapeName): THREE.BufferGeometry {
