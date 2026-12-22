@@ -31,7 +31,14 @@ export class Hud {
     bottomRight.innerHTML =
       'Datos del mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> (ODbL)';
 
-    this.root.append(topLeft, bottomLeft, bottomRight);
+    const crosshair = document.createElement("div");
+    crosshair.className = "hud__crosshair";
+    crosshair.append(
+      this.createCrosshairArm("hud__crosshair-arm--h"),
+      this.createCrosshairArm("hud__crosshair-arm--v"),
+    );
+
+    this.root.append(topLeft, bottomLeft, bottomRight, crosshair);
     container.appendChild(this.root);
 
     this.fpsLabel.textContent = "FPS: --";
@@ -54,5 +61,11 @@ export class Hud {
 
   setCameraModeLabel(label: string): void {
     this.cameraModeLabel.textContent = `Cámara: ${label}`;
+  }
+
+  private createCrosshairArm(className: string): HTMLDivElement {
+    const arm = document.createElement("div");
+    arm.className = `hud__crosshair-arm ${className}`;
+    return arm;
   }
 }
