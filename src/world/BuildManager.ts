@@ -53,6 +53,8 @@ export class BuildManager {
   private raycastTargets: THREE.Object3D[] = [];
   /** Posición del mouse en coordenadas normalizadas (-1 a 1); la cruz del HUD la sigue. */
   private readonly pointerNDC = new THREE.Vector2(0, 0);
+  /** Con Shift sostenido se desactiva el imán, para colocar libremente sin pegarse a la rejilla de otro bloque. */
+  private shiftHeld = false;
 
   private ghost: THREE.Mesh | null = null;
   private ghostShape: ShapeName | null = null;
@@ -76,6 +78,7 @@ export class BuildManager {
     container.appendChild(this.panel);
 
     window.addEventListener("keydown", this.handleKeyDown);
+    window.addEventListener("keyup", this.handleKeyUp);
     canvasElement.addEventListener("mousedown", this.handleMouseDown);
     window.addEventListener("mousemove", this.handleMouseMove);
   }
@@ -185,6 +188,9 @@ export class BuildManager {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+      this.shiftHeld = true;
+    }
     if (event.code === "KeyB" && !event.repeat) {
       this.setEnabled(!this.enabled);
       return;
@@ -231,6 +237,12 @@ export class BuildManager {
         break;
       default:
         break;
+    }
+  };
+
+  private readonly handleKeyUp = (event: KeyboardEvent): void => {
+    if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+      this.shiftHeld = false;
     }
   };
 
@@ -365,10 +377,11 @@ export class BuildManager {
 
       // "Imán": si se apunta a un bloque ya puesto, la nueva pieza se
       // ajusta exactamente contra esa cara (como en Minecraft) en vez de
-      // quedar a la posición exacta del rayo.
+      // quedar a la posición exacta del rayo. Con Shift sostenido se
+      // desactiva, para poder colocarlo libremente en cualquier punto.
       const targetId = hit.object.userData["blockId"] as string | undefined;
       const target = targetId ? this.blocks.get(targetId) : undefined;
-      if (target) {
+      if (target && !this.shiftHeld) {
         return { point: this.snapToBlock(target, normal), inRange: true };
       }
 
@@ -474,7 +487,7 @@ export class BuildManager {
     const hint = document.createElement("div");
     hint.className = "build-panel__hint";
     hint.textContent =
-      "Clic: construir · Supr: borrar · 1-5: forma · Q/E: color · R: rotar · +/-: escala · B: salir";
+      "Clic: construir · Supr: borrar · 1-5: forma · Q/E: color · R: rotar · +/-: escala · Shift: sin imán · B: salir";
 
     panel.append(shapesRow, colorsRow, transformRow, hint);
     panel.style.display = "none";

@@ -45,7 +45,9 @@ jugador conectado por LAN); después entra directo a la escena:
   para la escala): clic para construir, `Supr`/`Backspace` para borrar el
   bloque al que apuntas. Al apuntar a un bloque ya puesto, el siguiente se
   "imanta" exactamente contra esa cara (como las caras de un bloque de
-  Minecraft), en vez de quedar a mitad de camino. El alcance es limitado
+  Minecraft), en vez de quedar a mitad de camino; sosteniendo `Shift` se
+  desactiva el imán, para colocarlo libremente en cualquier punto. El
+  alcance es limitado
   (como en Minecraft): más allá de cierta distancia el fantasma se pone
   en rojo y no se puede construir ni borrar ahí. Cada bloque tiene
   colisión real (no se puede caminar a través de él), se ve también en
