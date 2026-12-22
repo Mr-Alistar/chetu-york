@@ -79,6 +79,9 @@ export class BuildManager {
 
     window.addEventListener("keydown", this.handleKeyDown);
     window.addEventListener("keyup", this.handleKeyUp);
+    // Si la ventana pierde el foco con Shift sostenido, nunca llega el
+    // keyup que lo soltaría y el imán quedaría desactivado para siempre.
+    window.addEventListener("blur", this.handleBlur);
     canvasElement.addEventListener("mousedown", this.handleMouseDown);
     window.addEventListener("mousemove", this.handleMouseMove);
   }
@@ -244,6 +247,10 @@ export class BuildManager {
     if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
       this.shiftHeld = false;
     }
+  };
+
+  private readonly handleBlur = (): void => {
+    this.shiftHeld = false;
   };
 
   private readonly handleMouseDown = (event: MouseEvent): void => {

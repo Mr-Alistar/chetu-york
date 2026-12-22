@@ -33,6 +33,9 @@ export class MouseOrbitInput {
     this.element.addEventListener("mousedown", this.handleMouseDown);
     window.addEventListener("mouseup", this.handleMouseUp);
     window.addEventListener("mousemove", this.handleMouseMove);
+    // Si la ventana pierde el foco con el botón derecho sostenido, nunca
+    // llega el mouseup que soltaría el arrastre.
+    window.addEventListener("blur", this.handleBlur);
   }
 
   get angles(): LookAngles {
@@ -62,6 +65,10 @@ export class MouseOrbitInput {
     }
   };
 
+  private readonly handleBlur = (): void => {
+    this.dragging = false;
+  };
+
   private readonly handleMouseMove = (event: MouseEvent): void => {
     if (!this.dragging) {
       return;
@@ -79,5 +86,6 @@ export class MouseOrbitInput {
     this.element.removeEventListener("mousedown", this.handleMouseDown);
     window.removeEventListener("mouseup", this.handleMouseUp);
     window.removeEventListener("mousemove", this.handleMouseMove);
+    window.removeEventListener("blur", this.handleBlur);
   }
 }

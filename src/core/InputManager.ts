@@ -15,6 +15,10 @@ export class InputManager {
   constructor() {
     window.addEventListener("keydown", this.handleKeyDown);
     window.addEventListener("keyup", this.handleKeyUp);
+    // Si la ventana pierde el foco (alt-tab, cambiar de pestaña) el
+    // navegador no entrega el keyup de las teclas que seguían presionadas:
+    // sin esto, el personaje se queda caminando solo para siempre.
+    window.addEventListener("blur", this.handleBlur);
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
@@ -31,6 +35,10 @@ export class InputManager {
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
     this.pressedKeys.delete(event.code);
+  };
+
+  private readonly handleBlur = (): void => {
+    this.pressedKeys.clear();
   };
 
   get moveForward(): boolean {
@@ -94,5 +102,6 @@ export class InputManager {
   dispose(): void {
     window.removeEventListener("keydown", this.handleKeyDown);
     window.removeEventListener("keyup", this.handleKeyUp);
+    window.removeEventListener("blur", this.handleBlur);
   }
 }

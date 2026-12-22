@@ -50,7 +50,7 @@ export class Hud {
     window.addEventListener("mousemove", this.handleMouseMove);
   }
 
-  /** La cruz sigue la posición real del mouse (ahora que la cámara usa clic derecho, el cursor se ve y se mueve libre). */
+  /** La cruz sigue la posición real del mouse. */
   private readonly handleMouseMove = (event: MouseEvent): void => {
     this.crosshair.style.left = `${event.clientX}px`;
     this.crosshair.style.top = `${event.clientY}px`;
