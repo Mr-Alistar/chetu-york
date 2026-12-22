@@ -19,6 +19,63 @@ interface IndexedArea {
   bounds: Bounds;
 }
 
+/** Metros por celda de la grilla espacial (ver `SpatialGrid`). */
+const GRID_CELL_METERS = 300;
+
+/**
+ * Índice espacial simple (grilla uniforme): en vez de recorrer los miles de
+ * calles/edificios/polígonos de agua del mapa completo en cada cuadro para
+ * ver cuáles entran en la vista, `query` solo mira las celdas que la vista
+ * realmente toca. Un elemento puede caer en varias celdas si las cruza; se
+ * deduplica al consultar.
+ */
+class SpatialGrid<T extends { bounds: Bounds }> {
+  private readonly cells = new Map<string, T[]>();
+
+  constructor(
+    private readonly cellSize: number,
+    items: T[],
+  ) {
+    items.forEach((item) => {
+      this.forEachCell(item.bounds, (key) => {
+        let bucket = this.cells.get(key);
+        if (!bucket) {
+          bucket = [];
+          this.cells.set(key, bucket);
+        }
+        bucket.push(item);
+      });
+    });
+  }
+
+  /** Elementos cuya celda toca `view` (puede incluir algún falso positivo cerca del borde; `intersects` filtra eso después). */
+  query(view: Bounds): T[] {
+    const seen = new Set<T>();
+    const result: T[] = [];
+    this.forEachCell(view, (key) => {
+      this.cells.get(key)?.forEach((item) => {
+        if (!seen.has(item)) {
+          seen.add(item);
+          result.push(item);
+        }
+      });
+    });
+    return result;
+  }
+
+  private forEachCell(bounds: Bounds, visit: (key: string) => void): void {
+    const minCx = Math.floor(bounds.minX / this.cellSize);
+    const maxCx = Math.floor(bounds.maxX / this.cellSize);
+    const minCz = Math.floor(bounds.minZ / this.cellSize);
+    const maxCz = Math.floor(bounds.maxZ / this.cellSize);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        visit(`${cx}_${cz}`);
+      }
+    }
+  }
+}
+
 export type TeleportHandler = (x: number, z: number) => void;
 
 /**
@@ -36,9 +93,9 @@ export class MiniMap {
   private readonly backdrop: HTMLDivElement;
   private readonly onTeleport: TeleportHandler;
 
-  private roads: IndexedRoad[] = [];
-  private buildings: IndexedArea[] = [];
-  private water: IndexedArea[] = [];
+  private roadsGrid = new SpatialGrid<IndexedRoad>(GRID_CELL_METERS, []);
+  private buildingsGrid = new SpatialGrid<IndexedArea>(GRID_CELL_METERS, []);
+  private waterGrid = new SpatialGrid<IndexedArea>(GRID_CELL_METERS, []);
 
   private expanded = false;
   private dragging = false;
@@ -83,9 +140,18 @@ export class MiniMap {
 
   /** Carga (una sola vez) el mapa completo que usará el minimapa. */
   setFullMapData(roads: RoadFeature[], buildings: BuildingFeature[], water: WaterFeature[]): void {
-    this.roads = roads.map((feature) => ({ feature, bounds: boundsOf(feature.points) }));
-    this.buildings = buildings.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) }));
-    this.water = water.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) }));
+    this.roadsGrid = new SpatialGrid(
+      GRID_CELL_METERS,
+      roads.map((feature) => ({ feature, bounds: boundsOf(feature.points) })),
+    );
+    this.buildingsGrid = new SpatialGrid(
+      GRID_CELL_METERS,
+      buildings.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) })),
+    );
+    this.waterGrid = new SpatialGrid(
+      GRID_CELL_METERS,
+      water.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) })),
+    );
   }
 
   update(
@@ -105,32 +171,35 @@ export class MiniMap {
     ctx.fillRect(0, 0, size, size);
 
     const view = this.viewBounds();
+    const visibleRoads = this.roadsGrid.query(view).filter((entry) => intersects(entry.bounds, view));
+    const visibleBuildings = this.buildingsGrid.query(view).filter((entry) => intersects(entry.bounds, view));
+    const visibleWater = this.waterGrid.query(view).filter((entry) => intersects(entry.bounds, view));
 
-    this.water.forEach(({ feature, bounds }) => {
-      if (intersects(bounds, view)) {
-        this.drawPolygon(feature.footprint, MINIMAP_CONFIG.waterColor);
-      }
-    });
+    // Todo el agua en un solo relleno: el agua real viene de celdas de una
+    // grilla fina pegadas unas a otras (ver README), y rellenar cada una por
+    // separado deja costuras/rayas visibles entre celdas vecinas al hacer
+    // zoom; un solo trazo con todas fusiona esas celdas sin costuras.
+    if (visibleWater.length > 0) {
+      ctx.beginPath();
+      visibleWater.forEach(({ feature }) => this.addPolygonToPath(feature.footprint));
+      ctx.fillStyle = MINIMAP_CONFIG.waterColor;
+      ctx.fill();
+    }
 
-    this.roads.forEach(({ feature, bounds }) => {
-      if (!intersects(bounds, view)) {
-        return;
-      }
+    visibleRoads.forEach(({ feature }) => {
       const color =
         feature.roadKind === "avenue" ? MINIMAP_CONFIG.avenueColor : MINIMAP_CONFIG.roadColor;
       this.drawLine(feature.points, color, feature.roadKind === "avenue" ? 3 : 1.6);
     });
 
-    this.buildings.forEach(({ feature, bounds }) => {
-      if (intersects(bounds, view)) {
-        this.drawPolygon(feature.footprint, MINIMAP_CONFIG.buildingColor, MINIMAP_CONFIG.buildingStrokeColor);
-      }
+    visibleBuildings.forEach(({ feature }) => {
+      this.drawPolygon(feature.footprint, MINIMAP_CONFIG.buildingColor, MINIMAP_CONFIG.buildingStrokeColor);
     });
 
     if (this.expanded && this.zoomRangeMeters <= MINIMAP_CONFIG.labelMaxRangeMeters) {
       const labeledNames = new Set<string>();
-      this.roads.forEach(({ feature, bounds }) => {
-        if (feature.name && !labeledNames.has(feature.name) && intersects(bounds, view)) {
+      visibleRoads.forEach(({ feature }) => {
+        if (feature.name && !labeledNames.has(feature.name)) {
           this.drawRoadLabel(feature);
           labeledNames.add(feature.name);
         }
@@ -203,6 +272,22 @@ export class MiniMap {
 
     const ctx = this.context;
     ctx.beginPath();
+    this.addPolygonToPath(points);
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (strokeColor) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  /** Agrega un polígono a la trayectoria actual (sin `beginPath`/`fill`), para fusionar varios en un solo relleno. */
+  private addPolygonToPath(points: LocalPoint[]): void {
+    if (points.length < 3) {
+      return;
+    }
+    const ctx = this.context;
     points.forEach((point, index) => {
       const [x, y] = this.toCanvasPoint(point);
       if (index === 0) {
@@ -212,13 +297,6 @@ export class MiniMap {
       }
     });
     ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
   }
 
   private drawLine(points: LocalPoint[], color: string, width: number): void {
