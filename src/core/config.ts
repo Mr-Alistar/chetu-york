@@ -184,6 +184,11 @@ export const COMBAT_CONFIG = {
     pistol: "Pistola",
     rifle: "Francotirador",
   },
+  weaponIcons: {
+    sword: "🗡️",
+    pistol: "🔫",
+    rifle: "🎯",
+  },
   maxHealth: 100,
   respawnDelaySeconds: 2.5,
   sword: { damage: 34, range: 2.2, halfAngleDeg: 55, cooldown: 0.5 },

@@ -343,20 +343,35 @@ export class CombatManager {
     button.classList.toggle("pvp-button--on", this.pvpEnabled);
   }
 
+  /** Mini inventario (como el hotbar de Minecraft): una casilla numerada por arma, se cambia con 1-3 o con clic. */
   private buildPanel(): HTMLDivElement {
     const panel = document.createElement("div");
     panel.className = "combat-panel";
 
-    const weaponsRow = document.createElement("div");
-    weaponsRow.className = "combat-panel__row";
+    const hotbar = document.createElement("div");
+    hotbar.className = "hotbar";
     COMBAT_CONFIG.weapons.forEach((weapon, index) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "combat-panel__weapon";
-      button.textContent = COMBAT_CONFIG.weaponLabels[weapon];
-      button.addEventListener("click", () => this.selectWeapon(index));
-      weaponsRow.appendChild(button);
-      this.weaponButtons.push(button);
+      const slot = document.createElement("button");
+      slot.type = "button";
+      slot.className = "hotbar__slot";
+      slot.title = COMBAT_CONFIG.weaponLabels[weapon];
+
+      const number = document.createElement("span");
+      number.className = "hotbar__slot-number";
+      number.textContent = String(index + 1);
+
+      const icon = document.createElement("span");
+      icon.className = "hotbar__slot-icon";
+      icon.textContent = COMBAT_CONFIG.weaponIcons[weapon];
+
+      const label = document.createElement("span");
+      label.className = "hotbar__slot-label";
+      label.textContent = COMBAT_CONFIG.weaponLabels[weapon];
+
+      slot.append(number, icon, label);
+      slot.addEventListener("click", () => this.selectWeapon(index));
+      hotbar.appendChild(slot);
+      this.weaponButtons.push(slot);
     });
 
     const hint = document.createElement("div");
@@ -364,7 +379,7 @@ export class CombatManager {
     hint.textContent =
       "Clic: atacar · 1-3: arma · Clic derecho (francotirador): apuntar/zoom · G: salir";
 
-    panel.append(weaponsRow, hint);
+    panel.append(hotbar, hint);
     panel.style.display = "none";
     return panel;
   }

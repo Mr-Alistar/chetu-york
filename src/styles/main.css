@@ -282,24 +282,51 @@ canvas.minimap.minimap--expanded:active {
   font-family: "Segoe UI", system-ui, sans-serif;
 }
 
-.combat-panel__row {
+.hotbar {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
-.combat-panel__weapon {
-  padding: 6px 12px;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  background: #e9e4d8;
-  color: #2a2420;
-  font-size: 12px;
+.hotbar__slot {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: rgba(20, 20, 20, 0.55);
+  color: #ffffff;
   cursor: pointer;
 }
 
-.combat-panel__weapon.is-selected {
-  border-color: #e14a4a;
-  background: #ffecec;
+.hotbar__slot.is-selected {
+  border-color: #ffb400;
+  background: rgba(60, 40, 0, 0.75);
+  box-shadow: 0 0 0 2px rgba(255, 180, 0, 0.4);
+}
+
+.hotbar__slot-number {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.hotbar__slot-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.hotbar__slot-label {
+  font-size: 9px;
+  opacity: 0.85;
+  text-align: center;
 }
 
 .combat-panel__hint {
