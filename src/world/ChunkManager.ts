@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CHUNK_CONFIG } from "../core/config";
 import { loadWorldData } from "../geo/OsmLoader";
-import type { AABB, WorldData } from "../geo/types";
+import type { AABB } from "../geo/types";
 import { buildBuildings } from "./BuildingBuilder";
 import { buildRoads } from "./RoadBuilder";
 import { buildWaterMeshes } from "./TerrainWater";
@@ -10,7 +10,6 @@ import { buildWaterMeshes } from "./TerrainWater";
 interface LoadedChunk {
   group: THREE.Group;
   aabbs: AABB[];
-  data: WorldData;
 }
 
 interface ChunkManifest {
@@ -99,7 +98,7 @@ export class ChunkManager {
       group.add(buildingsGroup);
 
       this.group.add(group);
-      this.loaded.set(key, { group, aabbs, data });
+      this.loaded.set(key, { group, aabbs });
     } catch (error) {
       console.error(`No se pudo cargar el chunk ${key}:`, error);
     } finally {
@@ -125,18 +124,5 @@ export class ChunkManager {
     const all: AABB[] = [];
     this.loaded.forEach((chunk) => all.push(...chunk.aabbs));
     return all;
-  }
-
-  /** Features crudas de los chunks cargados, usadas por el minimapa. */
-  getLoadedWorldData(): WorldData {
-    const roads: WorldData["roads"] = [];
-    const buildings: WorldData["buildings"] = [];
-    const water: WorldData["water"] = [];
-    this.loaded.forEach((chunk) => {
-      roads.push(...chunk.data.roads);
-      buildings.push(...chunk.data.buildings);
-      water.push(...chunk.data.water);
-    });
-    return { roads, buildings, water };
   }
 }

@@ -39,6 +39,13 @@ export class PlayerController {
     this.updateVerticalMovement(deltaSeconds);
   }
 
+  /** Mueve al jugador instantáneamente a (x, z), p. ej. desde el minimapa. */
+  teleportTo(x: number, z: number): void {
+    this.mesh.position.set(x, 0, z);
+    this.verticalVelocity = 0;
+    this.isGrounded = true;
+  }
+
   private updateHorizontalMovement(deltaSeconds: number): void {
     const inputDirection = this.readInputDirection();
     if (inputDirection.lengthSq() === 0) {

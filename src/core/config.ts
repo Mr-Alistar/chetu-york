@@ -28,6 +28,15 @@ export const CHUNK_CONFIG = {
   unloadMarginChunks: 1,
 };
 
+/**
+ * Dataset único con TODO el mapa real (todas las calles, edificios y agua
+ * de los chunks, ya combinados), usado solo por el minimapa: a diferencia
+ * del mundo 3D (que carga por chunks cerca del jugador), el minimapa
+ * siempre puede mostrar cualquier parte del mapa, incluso lejos de donde
+ * el jugador está parado.
+ */
+export const OVERVIEW_DATA_URL = "/data/chetumal/overview.geojson";
+
 export const PLAYER_CONFIG = {
   radius: 0.4,
   height: 1.7,

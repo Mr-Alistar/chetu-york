@@ -1,23 +1,50 @@
 // src/ui/MiniMap.ts
 import { MINIMAP_CONFIG } from "../core/config";
-import type { LocalPoint, RoadFeature, WorldData } from "../geo/types";
+import type { BuildingFeature, LocalPoint, RoadFeature, WaterFeature } from "../geo/types";
+
+interface Bounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+interface IndexedRoad {
+  feature: RoadFeature;
+  bounds: Bounds;
+}
+interface IndexedArea {
+  feature: BuildingFeature | WaterFeature;
+  bounds: Bounds;
+}
+
+export type TeleportHandler = (x: number, z: number) => void;
 
 /**
- * Minimapa 2D: normalmente en la esquina superior derecha, siguiendo al
- * jugador (que queda fijo al centro). Un clic lo expande a una vista grande
- * centrada en pantalla, que se puede arrastrar con el mouse para mirar
- * alrededor de lo que ya está cargado; otro clic (o el botón de cerrar) lo
- * vuelve a su tamaño normal.
+ * Minimapa 2D con el mapa real COMPLETO de Chetumal (independiente de qué
+ * tan lejos esté cargado el mundo 3D): normalmente en la esquina superior
+ * derecha, siguiendo al jugador (que queda fijo al centro). Un clic lo
+ * expande a una vista grande centrada en pantalla, que se puede arrastrar
+ * con el mouse para explorar cualquier parte del mapa; un clic (sin
+ * arrastrar) ahí teletransporta al jugador a ese punto, y un clic afuera lo
+ * cierra.
  */
 export class MiniMap {
   private readonly canvas: HTMLCanvasElement;
   private readonly context: CanvasRenderingContext2D;
   private readonly backdrop: HTMLDivElement;
+  private readonly onTeleport: TeleportHandler;
+
+  private roads: IndexedRoad[] = [];
+  private buildings: IndexedArea[] = [];
+  private water: IndexedArea[] = [];
 
   private expanded = false;
   private dragging = false;
   private lastClientX = 0;
   private lastClientY = 0;
+  private dragStartX = 0;
+  private dragStartY = 0;
   /** Desplazamiento manual (metros) respecto al jugador, solo en modo expandido. */
   private panX = 0;
   private panZ = 0;
@@ -25,7 +52,9 @@ export class MiniMap {
   private playerX = 0;
   private playerZ = 0;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, onTeleport: TeleportHandler) {
+    this.onTeleport = onTeleport;
+
     this.backdrop = document.createElement("div");
     this.backdrop.className = "minimap-backdrop";
     this.backdrop.addEventListener("click", () => this.collapse());
@@ -48,7 +77,14 @@ export class MiniMap {
     window.addEventListener("mouseup", this.handleMouseUp);
   }
 
-  update(playerX: number, playerZ: number, playerFacing: number, worldData: WorldData): void {
+  /** Carga (una sola vez) el mapa completo que usará el minimapa. */
+  setFullMapData(roads: RoadFeature[], buildings: BuildingFeature[], water: WaterFeature[]): void {
+    this.roads = roads.map((feature) => ({ feature, bounds: boundsOf(feature.points) }));
+    this.buildings = buildings.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) }));
+    this.water = water.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) }));
+  }
+
+  update(playerX: number, playerZ: number, playerFacing: number): void {
     this.playerX = playerX;
     this.playerZ = playerZ;
 
@@ -59,24 +95,35 @@ export class MiniMap {
     ctx.fillStyle = MINIMAP_CONFIG.backgroundColor;
     ctx.fillRect(0, 0, size, size);
 
-    worldData.water.forEach((feature) => {
-      this.drawPolygon(feature.footprint, MINIMAP_CONFIG.waterColor);
+    const view = this.viewBounds();
+
+    this.water.forEach(({ feature, bounds }) => {
+      if (intersects(bounds, view)) {
+        this.drawPolygon(feature.footprint, MINIMAP_CONFIG.waterColor);
+      }
     });
 
-    worldData.roads.forEach((feature) => {
+    this.roads.forEach(({ feature, bounds }) => {
+      if (!intersects(bounds, view)) {
+        return;
+      }
       const color =
-        feature.roadKind === "avenue"
-          ? MINIMAP_CONFIG.avenueColor
-          : MINIMAP_CONFIG.roadColor;
+        feature.roadKind === "avenue" ? MINIMAP_CONFIG.avenueColor : MINIMAP_CONFIG.roadColor;
       this.drawLine(feature.points, color, feature.roadKind === "avenue" ? 3 : 1.6);
     });
 
-    worldData.buildings.forEach((feature) => {
-      this.drawPolygon(feature.footprint, MINIMAP_CONFIG.buildingColor, MINIMAP_CONFIG.buildingStrokeColor);
+    this.buildings.forEach(({ feature, bounds }) => {
+      if (intersects(bounds, view)) {
+        this.drawPolygon(feature.footprint, MINIMAP_CONFIG.buildingColor, MINIMAP_CONFIG.buildingStrokeColor);
+      }
     });
 
     if (this.expanded) {
-      this.drawRoadLabels(worldData.roads);
+      this.roads.forEach(({ feature, bounds }) => {
+        if (intersects(bounds, view)) {
+          this.drawRoadLabel(feature);
+        }
+      });
     }
 
     this.drawPlayer(playerFacing);
@@ -98,6 +145,17 @@ export class MiniMap {
     return this.playerZ + this.panZ;
   }
 
+  /** Rectángulo del mundo (metros) actualmente visible, para recortar el dibujo. */
+  private viewBounds(): Bounds {
+    const range = this.rangeMeters;
+    return {
+      minX: this.centerX - range,
+      maxX: this.centerX + range,
+      minZ: this.centerZ - range,
+      maxZ: this.centerZ + range,
+    };
+  }
+
   /** Convierte un punto del mundo a coordenadas de canvas (el centro de vista queda al medio). */
   private toCanvasPoint(point: LocalPoint): [number, number] {
     const size = this.canvas.width;
@@ -105,6 +163,15 @@ export class MiniMap {
     const x = size / 2 + (point.x - this.centerX) * scale;
     const y = size / 2 + (point.z - this.centerZ) * scale;
     return [x, y];
+  }
+
+  /** Inversa de `toCanvasPoint`: de un pixel del canvas a coordenadas del mundo. */
+  private toWorldPoint(canvasX: number, canvasY: number): LocalPoint {
+    const size = this.canvas.width;
+    const scale = size / (this.rangeMeters * 2);
+    const x = this.centerX + (canvasX - size / 2) / scale;
+    const z = this.centerZ + (canvasY - size / 2) / scale;
+    return { x, z };
   }
 
   private drawPolygon(points: LocalPoint[], color: string, strokeColor?: string): void {
@@ -153,32 +220,30 @@ export class MiniMap {
     ctx.stroke();
   }
 
-  /** Dibuja el nombre de cada calle (si lo tiene) en el punto medio de su trazo. */
-  private drawRoadLabels(roads: RoadFeature[]): void {
-    const ctx = this.context;
+  /** Dibuja el nombre de una calle (si lo tiene) en el punto medio de su trazo. */
+  private drawRoadLabel(road: RoadFeature): void {
+    if (!road.name || road.points.length < 2) {
+      return;
+    }
+    const mid = road.points[Math.floor(road.points.length / 2)];
+    if (!mid) {
+      return;
+    }
+    const [x, y] = this.toCanvasPoint(mid);
     const size = this.canvas.width;
+    if (x < 0 || x > size || y < 0 || y > size) {
+      return;
+    }
+
+    const ctx = this.context;
     ctx.font = MINIMAP_CONFIG.labelFont;
     ctx.fillStyle = MINIMAP_CONFIG.labelColor;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-
-    roads.forEach((road) => {
-      if (!road.name || road.points.length < 2) {
-        return;
-      }
-      const mid = road.points[Math.floor(road.points.length / 2)];
-      if (!mid) {
-        return;
-      }
-      const [x, y] = this.toCanvasPoint(mid);
-      if (x < 0 || x > size || y < 0 || y > size) {
-        return;
-      }
-      ctx.strokeStyle = "rgba(255,255,255,0.75)";
-      ctx.lineWidth = 3;
-      ctx.strokeText(road.name, x, y);
-      ctx.fillText(road.name, x, y);
-    });
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 3;
+    ctx.strokeText(road.name, x, y);
+    ctx.fillText(road.name, x, y);
   }
 
   /** El jugador se dibuja siempre en el punto de la vista que le corresponde. */
@@ -202,14 +267,21 @@ export class MiniMap {
     ctx.restore();
   }
 
-  private readonly handleClick = (): void => {
+  private readonly handleClick = (event: MouseEvent): void => {
     if (this.dragging) {
       return;
     }
-    if (this.expanded) {
-      return; // en expandido, el clic se usa para arrastrar, no para cerrar.
+    if (!this.expanded) {
+      this.expand();
+      return;
     }
-    this.expand();
+
+    const rect = this.canvas.getBoundingClientRect();
+    const canvasX = ((event.clientX - rect.left) / rect.width) * this.canvas.width;
+    const canvasY = ((event.clientY - rect.top) / rect.height) * this.canvas.height;
+    const world = this.toWorldPoint(canvasX, canvasY);
+    this.onTeleport(world.x, world.z);
+    this.collapse();
   };
 
   private expand(): void {
@@ -247,9 +319,6 @@ export class MiniMap {
     this.dragStartY = event.clientY;
   };
 
-  private dragStartX = 0;
-  private dragStartY = 0;
-
   private readonly handleMouseMove = (event: MouseEvent): void => {
     if (!this.expanded || event.buttons === 0) {
       return;
@@ -270,9 +339,27 @@ export class MiniMap {
 
   private readonly handleMouseUp = (): void => {
     // Deja un cuadro para que `click` (que dispara justo después) vea el
-    // valor correcto de `dragging` y no cierre/abra por accidente.
+    // valor correcto de `dragging` y no teletransporte/cierre por accidente.
     setTimeout(() => {
       this.dragging = false;
     }, 0);
   };
+}
+
+function boundsOf(points: LocalPoint[]): Bounds {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  points.forEach((point) => {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minZ = Math.min(minZ, point.z);
+    maxZ = Math.max(maxZ, point.z);
+  });
+  return { minX, maxX, minZ, maxZ };
+}
+
+function intersects(a: Bounds, b: Bounds): boolean {
+  return a.minX <= b.maxX && a.maxX >= b.minX && a.minZ <= b.maxZ && a.maxZ >= b.minZ;
 }

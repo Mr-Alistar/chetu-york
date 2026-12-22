@@ -1,10 +1,11 @@
 // src/core/Game.ts
 import { FollowCamera } from "../entities/FollowCamera";
 import { PlayerController } from "../entities/PlayerController";
+import { loadWorldData } from "../geo/OsmLoader";
 import { Hud } from "../ui/Hud";
 import { MiniMap } from "../ui/MiniMap";
 import { WorldManager } from "../world/WorldManager";
-import { CAMERA_CONFIG } from "./config";
+import { CAMERA_CONFIG, OVERVIEW_DATA_URL } from "./config";
 import { Engine } from "./Engine";
 import { InputManager } from "./InputManager";
 import { MouseOrbitInput } from "./MouseOrbitInput";
@@ -41,19 +42,22 @@ export class Game {
     const camera = new FollowCamera(this.engine.camera);
     camera.snapTo(player.mesh, mouseOrbit.angles);
 
-    const minimap = new MiniMap(this.container);
+    const minimap = new MiniMap(this.container, (x, z) => {
+      player.teleportTo(x, z);
+      camera.snapTo(player.mesh, mouseOrbit.angles);
+    });
+    loadWorldData(OVERVIEW_DATA_URL)
+      .then((overview) => minimap.setFullMapData(overview.roads, overview.buildings, overview.water))
+      .catch((error: unknown) => {
+        console.error("No se pudo cargar el mapa completo para el minimapa:", error);
+      });
 
     this.engine.start((deltaSeconds) => {
       world.update(player.mesh.position.x, player.mesh.position.z);
       player.update(deltaSeconds);
       camera.update(player.mesh, mouseOrbit.angles);
       this.hud.update(deltaSeconds, player.mesh.position.x, player.mesh.position.z);
-      minimap.update(
-        player.mesh.position.x,
-        player.mesh.position.z,
-        player.mesh.rotation.y,
-        world.getLoadedWorldData(),
-      );
+      minimap.update(player.mesh.position.x, player.mesh.position.z, player.mesh.rotation.y);
     });
   }
 }

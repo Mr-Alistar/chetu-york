@@ -1,7 +1,6 @@
 // src/world/WorldManager.ts
 import * as THREE from "three";
 import { MAP_HALF_EXTENT_M } from "../core/config";
-import type { WorldData } from "../geo/types";
 import { ChunkManager } from "./ChunkManager";
 import { buildProps } from "./PropsBuilder";
 import { buildGroundPlane } from "./TerrainWater";
@@ -39,11 +38,6 @@ export class WorldManager {
   /** Carga/descarga chunks alrededor del jugador. Llamar una vez por frame. */
   update(playerX: number, playerZ: number): void {
     this.chunks.update(playerX, playerZ);
-  }
-
-  /** Features de los chunks actualmente cargados, para el minimapa. */
-  getLoadedWorldData(): WorldData {
-    return this.chunks.getLoadedWorldData();
   }
 
   resolveMovement(
