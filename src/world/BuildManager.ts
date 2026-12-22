@@ -386,10 +386,12 @@ export class BuildManager {
 
     // Nada a la vista dentro del alcance (o lo que hay está más lejos que
     // el límite): se muestra el fantasma al límite de alcance, en rojo, para
-    // que quede claro que ahí no se puede construir.
-    const forward = new THREE.Vector3();
-    this.camera.getWorldDirection(forward);
-    const point = this.camera.position.clone().addScaledVector(forward, BUILD_CONFIG.maxPlaceDistance);
+    // que quede claro que ahí no se puede construir. Usa la dirección real
+    // del rayo (hacia donde apunta la cruz/mouse), no hacia donde mira la
+    // cámara, que en tercera persona es un punto distinto (el jugador).
+    const point = this.raycaster.ray.origin
+      .clone()
+      .addScaledVector(this.raycaster.ray.direction, BUILD_CONFIG.maxPlaceDistance);
     point.y = Math.max(point.y, halfSize);
     return { point, inRange: false };
   }
