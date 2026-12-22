@@ -31,7 +31,14 @@ function buildRoadMesh(feature: RoadFeature): THREE.Mesh | null {
     feature.roadKind === "avenue" ? ROAD_CONFIG.avenueColor : ROAD_CONFIG.streetColor;
 
   const geometry = buildRibbonGeometry(feature.points, width);
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 1 });
+  // El sentido de digitalización de cada vía en OSM varía, así que el
+  // devanado de triángulos no siempre mira hacia arriba: doble cara evita
+  // que la calle desaparezca por culling visto desde la cámara.
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    roughness: 1,
+    side: THREE.DoubleSide,
+  });
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.y = 0.01;
