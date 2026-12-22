@@ -49,9 +49,9 @@ export class RemotePlayer {
     this.nameTag.setText(name);
   }
 
-  /** Muestra la barra de vida bajo el nombre solo si ese jugador tiene el PvP activado. */
-  applyCombatState(pvpEnabled: boolean, health: number): void {
-    this.nameTag.setHealth(pvpEnabled ? health / COMBAT_CONFIG.maxHealth : null);
+  /** Muestra la barra de vida bajo el nombre, para saber cuánta vida le queda a cada jugador que se vea. */
+  applyCombatState(_pvpEnabled: boolean, health: number): void {
+    this.nameTag.setHealth(health / COMBAT_CONFIG.maxHealth);
   }
 
   setTarget(x: number, y: number, z: number, yaw: number): void {
