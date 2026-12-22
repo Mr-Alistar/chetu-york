@@ -257,10 +257,14 @@ export class CombatManager {
     }
   }
 
+  /** Si está muerto (esperando a reaparecer): quien controla la cámara (Game.ts) decide con esto si el personaje se ve o no, junto con el modo de cámara. */
+  isPlayerDead(): boolean {
+    return this.isDead;
+  }
+
   private die(): void {
     this.isDead = true;
     this.respawnRemaining = COMBAT_CONFIG.respawnDelaySeconds;
-    this.playerMesh.visible = false;
     this.deathOverlay.style.display = "flex";
     this.updateWeaponVisibility();
   }
@@ -268,7 +272,6 @@ export class CombatManager {
   private respawn(): void {
     this.isDead = false;
     this.health = COMBAT_CONFIG.maxHealth;
-    this.playerMesh.visible = true;
     this.deathOverlay.style.display = "none";
     this.updateHealthUi();
     this.updateWeaponVisibility();
@@ -284,7 +287,14 @@ export class CombatManager {
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (event.code === "KeyG" && !event.repeat) {
-      this.setEnabled(!this.enabled);
+      const next = !this.enabled;
+      this.setEnabled(next);
+      // Entrar en modo combate también activa el PvP (y salir lo quita),
+      // para no tener que además hacerle clic al botón; el botón sigue
+      // ahí por si se quiere activar/desactivar el PvP sin salir del modo.
+      this.pvpEnabled = next;
+      this.renderPvpButton(this.pvpButton);
+      this.updateHealthUi();
       return;
     }
     if (!this.enabled) {

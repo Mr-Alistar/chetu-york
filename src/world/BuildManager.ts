@@ -6,12 +6,34 @@ import type { NetworkBlock, NetworkClient } from "../network/NetworkClient";
 
 export type ShapeName = (typeof BUILD_CONFIG.shapes)[number];
 
+/** Cuántos bloques de una misma forma caben a la vez (ver `ShapeInstances`); de sobra para una partida normal. */
+const INSTANCES_PER_SHAPE = 4000;
+
 interface PlacedBlock {
-  mesh: THREE.Mesh;
   shape: ShapeName;
+  /** Posición dentro del `InstancedMesh` de esa forma (ver `ShapeInstances`). */
+  slot: number;
   color: number;
   scale: number;
+  position: THREE.Vector3;
   aabb: BlockCollider;
+}
+
+/**
+ * Todos los bloques de una misma forma viven en un solo `THREE.InstancedMesh`
+ * (una sola llamada de dibujo para, por ejemplo, los 500 cubos que haya,
+ * en vez de 500 mallas separadas): construir mucho deja de costar FPS.
+ * Los huecos que deja borrar un bloque se tapan moviendo ahí el último
+ * ocupado (`count` siempre queda compacto, sin huecos).
+ */
+interface ShapeInstances {
+  mesh: THREE.InstancedMesh;
+  /** A qué bloque (id) pertenece cada posición ocupada; `null` en las libres. */
+  slotId: (string | null)[];
+  /** Cuántas posiciones están ocupadas ahora mismo (siempre las primeras `count`, sin huecos). */
+  count: number;
+  /** Caja de la forma sin transformar (1 unidad), para calcular el AABB de cada instancia. */
+  geometryBounds: THREE.Box3;
 }
 
 export interface MinimapBlock {
@@ -49,6 +71,7 @@ export class BuildManager {
   private scale = 1;
 
   private readonly blocks = new Map<string, PlacedBlock>();
+  private readonly shapeInstances: Record<ShapeName, ShapeInstances>;
   private readonly raycaster = new THREE.Raycaster();
   private raycastTargets: THREE.Object3D[] = [];
   /** Posición del mouse en coordenadas normalizadas (-1 a 1); la cruz del HUD la sigue. */
@@ -74,6 +97,9 @@ export class BuildManager {
   ) {
     this.group = new THREE.Group();
     this.group.name = "PlacedBlocks";
+
+    this.shapeInstances = buildShapeInstances();
+    BUILD_CONFIG.shapes.forEach((shape) => this.group.add(this.shapeInstances[shape].mesh));
 
     this.panel = this.buildPanel();
     container.appendChild(this.panel);
@@ -169,8 +195,8 @@ export class BuildManager {
   /** Bloques puestos, para dibujarlos también en el minimapa. */
   getBlocksForMinimap(): MinimapBlock[] {
     return Array.from(this.blocks.values()).map((entry) => ({
-      x: entry.mesh.position.x,
-      z: entry.mesh.position.z,
+      x: entry.position.x,
+      z: entry.position.z,
       color: toCssColor(entry.color),
     }));
   }
@@ -319,17 +345,31 @@ export class BuildManager {
 
   private removeAtCursor(): void {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-    const hits = this.raycaster.intersectObjects(this.group.children, true);
+    const hits = this.raycaster.intersectObjects([this.group], true);
     const hit = hits[0];
     if (!hit || hit.distance > BUILD_CONFIG.maxPlaceDistance) {
       return;
     }
-    const id = hit.object.userData["blockId"] as string | undefined;
+    const id = this.findBlockId(hit);
     if (!id) {
       return;
     }
     this.despawnBlock(id);
     this.network?.sendRemoveBlock(id);
+  }
+
+  /** De qué bloque viene un impacto de rayo contra alguno de los `InstancedMesh` por forma. */
+  private findBlockId(hit: THREE.Intersection): string | null {
+    if (hit.instanceId === undefined) {
+      return null;
+    }
+    for (const shape of BUILD_CONFIG.shapes) {
+      const instances = this.shapeInstances[shape];
+      if (hit.object === instances.mesh) {
+        return instances.slotId[hit.instanceId] ?? null;
+      }
+    }
+    return null;
   }
 
   private spawnBlock(
@@ -345,20 +385,35 @@ export class BuildManager {
     if (this.blocks.has(id)) {
       return;
     }
-    const mesh = new THREE.Mesh(createShapeGeometry(shape), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-    mesh.position.set(x, y, z);
-    mesh.rotation.y = rotationY;
-    mesh.scale.setScalar(scale);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.userData["blockId"] = id;
+    const instances = this.shapeInstances[shape];
+    if (instances.count >= INSTANCES_PER_SHAPE) {
+      console.warn(`Límite de bloques de "${shape}" alcanzado (${INSTANCES_PER_SHAPE}); no se construyó.`);
+      return;
+    }
+    const slot = instances.count;
+    instances.count += 1;
+    instances.mesh.count = instances.count;
+    // `InstancedMesh` solo calcula su "bounding sphere" (para raycasting) la
+    // primera vez que hace falta y después nunca la vuelve a tocar; sin
+    // esto, quedaría calculada con el número de bloques de ese momento (a
+    // veces 0) y los rayos dejarían de detectar los bloques para siempre.
+    instances.mesh.boundingSphere = null;
+    instances.slotId[slot] = id;
 
-    this.group.add(mesh);
+    const position = new THREE.Vector3(x, y, z);
+    const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotationY, 0));
+    const matrix = new THREE.Matrix4().compose(position, quaternion, new THREE.Vector3(scale, scale, scale));
+    instances.mesh.setMatrixAt(slot, matrix);
+    instances.mesh.instanceMatrix.needsUpdate = true;
+    instances.mesh.setColorAt(slot, new THREE.Color(color));
+    if (instances.mesh.instanceColor) {
+      instances.mesh.instanceColor.needsUpdate = true;
+    }
+
     // Caja alineada a los ejes a partir de la forma real (ya rotada y
     // escalada): simple, pero suficiente para que no se pueda atravesar
     // caminando (igual que los edificios reales, ver BuildingBuilder.ts).
-    mesh.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(mesh);
+    const box = instances.geometryBounds.clone().applyMatrix4(matrix);
     const aabb: BlockCollider = {
       minX: box.min.x,
       maxX: box.max.x,
@@ -368,7 +423,7 @@ export class BuildManager {
       maxY: box.max.y,
     };
 
-    this.blocks.set(id, { mesh, shape, color, scale, aabb });
+    this.blocks.set(id, { shape, slot, color, scale, position, aabb });
   }
 
   private despawnBlock(id: string): void {
@@ -376,9 +431,38 @@ export class BuildManager {
     if (!entry) {
       return;
     }
-    this.group.remove(entry.mesh);
-    entry.mesh.geometry.dispose();
-    (entry.mesh.material as THREE.Material).dispose();
+    const instances = this.shapeInstances[entry.shape];
+    const lastSlot = instances.count - 1;
+
+    if (entry.slot !== lastSlot) {
+      // Tapa el hueco moviendo ahí la última instancia ocupada, para que
+      // `count` siga siendo compacto (sin huecos) y no haya que reescribir
+      // el buffer entero.
+      const movedId = instances.slotId[lastSlot] ?? null;
+      const matrix = new THREE.Matrix4();
+      instances.mesh.getMatrixAt(lastSlot, matrix);
+      instances.mesh.setMatrixAt(entry.slot, matrix);
+      const color = new THREE.Color();
+      instances.mesh.getColorAt(lastSlot, color);
+      instances.mesh.setColorAt(entry.slot, color);
+      instances.slotId[entry.slot] = movedId;
+      if (movedId) {
+        const movedEntry = this.blocks.get(movedId);
+        if (movedEntry) {
+          movedEntry.slot = entry.slot;
+        }
+      }
+    }
+
+    instances.slotId[lastSlot] = null;
+    instances.count -= 1;
+    instances.mesh.count = instances.count;
+    instances.mesh.boundingSphere = null;
+    instances.mesh.instanceMatrix.needsUpdate = true;
+    if (instances.mesh.instanceColor) {
+      instances.mesh.instanceColor.needsUpdate = true;
+    }
+
     this.blocks.delete(id);
   }
 
@@ -402,7 +486,7 @@ export class BuildManager {
       // ajusta exactamente contra esa cara (como en Minecraft) en vez de
       // quedar a la posición exacta del rayo. Con Shift sostenido se
       // desactiva, para poder colocarlo libremente en cualquier punto.
-      const targetId = hit.object.userData["blockId"] as string | undefined;
+      const targetId = this.findBlockId(hit);
       const target = targetId ? this.blocks.get(targetId) : undefined;
       if (target && !this.shiftHeld) {
         return { point: this.snapToBlock(target, normal), inRange: true };
@@ -438,7 +522,7 @@ export class BuildManager {
     const existingHalf = (target.scale * BUILD_CONFIG.unitSize) / 2;
     const newHalf = (this.scale * BUILD_CONFIG.unitSize) / 2;
 
-    const point = target.mesh.position.clone();
+    const point = target.position.clone();
     point[axis.name] += axis.sign * (existingHalf + newHalf);
     point.y = Math.max(point.y, newHalf);
     return point;
@@ -549,6 +633,38 @@ function dominantAxis(normal: THREE.Vector3): AxisSnap {
     return { name: "x", sign: normal.x >= 0 ? 1 : -1 };
   }
   return { name: "z", sign: normal.z >= 0 ? 1 : -1 };
+}
+
+/** Un `InstancedMesh` por forma (ver `ShapeInstances`): todos los bloques puestos de esa forma comparten una sola llamada de dibujo. */
+function buildShapeInstances(): Record<ShapeName, ShapeInstances> {
+  const entries = BUILD_CONFIG.shapes.map((shape): [ShapeName, ShapeInstances] => {
+    const geometry = createShapeGeometry(shape);
+    geometry.computeBoundingBox();
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.6 });
+    const mesh = new THREE.InstancedMesh(geometry, material, INSTANCES_PER_SHAPE);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
+    // Que no proyecten sombra ahorra bastante con muchos bloques puestos;
+    // igual reciben la sombra de edificios y de otros bloques.
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.name = `PlacedBlocks_${shape}`;
+    // La esfera de culling de un InstancedMesh no se recalcula sola al
+    // mover instancias lejos del origen; sin esto, el renderer los
+    // descarta (cree que están vacíos) en cuanto la cámara se aleja.
+    mesh.frustumCulled = false;
+
+    return [
+      shape,
+      {
+        mesh,
+        slotId: new Array(INSTANCES_PER_SHAPE).fill(null),
+        count: 0,
+        geometryBounds: geometry.boundingBox?.clone() ?? new THREE.Box3(),
+      },
+    ];
+  });
+  return Object.fromEntries(entries) as Record<ShapeName, ShapeInstances>;
 }
 
 function createShapeGeometry(shape: ShapeName): THREE.BufferGeometry {

@@ -48,6 +48,7 @@ export class Game {
     camera.snapTo(player.mesh, mouseOrbit.angles);
     this.hud.setCameraModeLabel(CAMERA_MODE_LABELS[CAMERA_MODE_ORDER[0] ?? "third"]);
     let cameraModeIndex = 0;
+    let currentCameraMode = CAMERA_MODE_ORDER[0] ?? "third";
 
     const multiplayer = new MultiplayerManager();
     this.engine.scene.add(multiplayer.group);
@@ -122,12 +123,14 @@ export class Game {
     this.engine.start((deltaSeconds) => {
       if (this.input.consumeCameraCycleRequest()) {
         cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODE_ORDER.length;
-        const mode = CAMERA_MODE_ORDER[cameraModeIndex] ?? "third";
-        camera.setMode(mode);
+        currentCameraMode = CAMERA_MODE_ORDER[cameraModeIndex] ?? "third";
+        camera.setMode(currentCameraMode);
         camera.snapTo(player.mesh, mouseOrbit.angles);
-        player.mesh.visible = mode !== "first";
-        this.hud.setCameraModeLabel(CAMERA_MODE_LABELS[mode]);
+        this.hud.setCameraModeLabel(CAMERA_MODE_LABELS[currentCameraMode]);
       }
+      // Oculto en primera persona (para no tapar la cámara) y también
+      // mientras se espera a reaparecer, sin que una condición pise a la otra.
+      player.mesh.visible = currentCameraMode !== "first" && !combatManager.isPlayerDead();
 
       world.update(player.mesh.position.x, player.mesh.position.z);
       player.update(deltaSeconds);
