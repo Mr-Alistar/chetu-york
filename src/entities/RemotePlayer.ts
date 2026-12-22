@@ -24,18 +24,20 @@ export class RemotePlayer {
   private readonly limbs: PlayerLimbs;
   private readonly nameTag: NameTag;
   private targetX: number;
+  private targetY: number;
   private targetZ: number;
   private targetYaw: number;
   private walkPhase = 0;
   private walkAmount = 0;
 
-  constructor(x: number, z: number, yaw: number, name: string) {
+  constructor(x: number, y: number, z: number, yaw: number, name: string) {
     const model = buildPlayerMesh(REMOTE_PLAYER_COLOR);
     this.mesh = model.group;
     this.limbs = model.limbs;
-    this.mesh.position.set(x, 0, z);
+    this.mesh.position.set(x, y, z);
     this.mesh.rotation.y = yaw;
     this.targetX = x;
+    this.targetY = y;
     this.targetZ = z;
     this.targetYaw = yaw;
 
@@ -47,8 +49,9 @@ export class RemotePlayer {
     this.nameTag.setText(name);
   }
 
-  setTarget(x: number, z: number, yaw: number): void {
+  setTarget(x: number, y: number, z: number, yaw: number): void {
     this.targetX = x;
+    this.targetY = y;
     this.targetZ = z;
     this.targetYaw = yaw;
   }
@@ -58,6 +61,7 @@ export class RemotePlayer {
     const startX = this.mesh.position.x;
     const startZ = this.mesh.position.z;
     this.mesh.position.x += (this.targetX - this.mesh.position.x) * t;
+    this.mesh.position.y += (this.targetY - this.mesh.position.y) * t;
     this.mesh.position.z += (this.targetZ - this.mesh.position.z) * t;
 
     const delta = Math.atan2(

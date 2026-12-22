@@ -4,6 +4,7 @@ import { NETWORK_CONFIG } from "../core/config";
 export interface RemotePlayerState {
   id: number;
   x: number;
+  y: number;
   z: number;
   yaw: number;
   /** Solo viene en la lista inicial de `welcome`, no en cada "state". */
@@ -119,8 +120,8 @@ export class NetworkClient {
     this.send({ type: "set_name", name });
   }
 
-  sendState(x: number, z: number, yaw: number): void {
-    this.send({ type: "state", x, z, yaw });
+  sendState(x: number, y: number, z: number, yaw: number): void {
+    this.send({ type: "state", x, y, z, yaw });
   }
 
   sendPlaceBlock(block: NetworkBlock): void {

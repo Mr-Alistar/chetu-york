@@ -8,6 +8,8 @@ import { buildPlayerMesh, updateWalkAnimation, type PlayerLimbs } from "./Player
 import type { WorldManager } from "../world/WorldManager";
 
 const JUMP_SPEED = Math.sqrt(2 * PLAYER_CONFIG.gravity * PLAYER_CONFIG.jumpHeight);
+/** Margen (metros) para decidir si todavía se está "parado" sobre el suelo/bloque. */
+const GROUND_EPSILON = 0.02;
 /** Qué tan rápido avanza el ciclo de caminata por cada metro recorrido (radianes/metro). */
 const WALK_CYCLE_PER_METER = 3.2;
 /** Qué tan rápido aparece/desaparece el balanceo al empezar o dejar de caminar. */
@@ -95,7 +97,14 @@ export class PlayerController {
 
     const startX = this.mesh.position.x;
     const startZ = this.mesh.position.z;
-    const resolved = this.world.resolveMovement(startX, startZ, deltaX, deltaZ, PLAYER_CONFIG.radius);
+    const resolved = this.world.resolveMovement(
+      startX,
+      this.mesh.position.y,
+      startZ,
+      deltaX,
+      deltaZ,
+      PLAYER_CONFIG.radius,
+    );
     this.mesh.position.x = resolved.x;
     this.mesh.position.z = resolved.z;
 
@@ -119,20 +128,31 @@ export class PlayerController {
   }
 
   private updateVerticalMovement(deltaSeconds: number): void {
+    // El "suelo" no siempre es 0: puede ser la parte de arriba de un bloque
+    // construido ahí debajo (ver WorldManager.getGroundHeightAt).
+    const groundHeight = this.world.getGroundHeightAt(this.mesh.position.x, this.mesh.position.z, PLAYER_CONFIG.radius);
+
     if (this.isGrounded && this.input.consumeJumpRequest()) {
       this.verticalVelocity = JUMP_SPEED;
       this.isGrounded = false;
     }
 
     if (this.isGrounded) {
-      return;
+      // Si el suelo bajo los pies bajó (se caminó fuera del borde de un
+      // bloque), deja de estar "parado" y empieza a caer.
+      if (this.mesh.position.y > groundHeight + GROUND_EPSILON) {
+        this.isGrounded = false;
+      } else {
+        this.mesh.position.y = groundHeight;
+        return;
+      }
     }
 
     this.verticalVelocity -= PLAYER_CONFIG.gravity * deltaSeconds;
     this.mesh.position.y += this.verticalVelocity * deltaSeconds;
 
-    if (this.mesh.position.y <= 0) {
-      this.mesh.position.y = 0;
+    if (this.mesh.position.y <= groundHeight) {
+      this.mesh.position.y = groundHeight;
       this.verticalVelocity = 0;
       this.isGrounded = true;
     }

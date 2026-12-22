@@ -25,12 +25,12 @@ export class MultiplayerManager {
   addOrUpdate(state: RemotePlayerState): void {
     const existing = this.players.get(state.id);
     if (existing) {
-      existing.setTarget(state.x, state.z, state.yaw);
+      existing.setTarget(state.x, state.y, state.z, state.yaw);
       return;
     }
 
     const name = this.pendingNames.get(state.id) ?? DEFAULT_NAME;
-    const player = new RemotePlayer(state.x, state.z, state.yaw, name);
+    const player = new RemotePlayer(state.x, state.y, state.z, state.yaw, name);
     this.players.set(state.id, player);
     this.group.add(player.mesh);
   }

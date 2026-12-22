@@ -76,7 +76,7 @@ function broadcast(data, exceptWs) {
 wss.on("connection", (ws) => {
   const id = nextPlayerId++;
   ws.playerId = id;
-  players.set(id, { x: 0, z: 0, yaw: 0, name: "Jugador" });
+  players.set(id, { x: 0, y: 0, z: 0, yaw: 0, name: "Jugador" });
 
   send(ws, {
     type: "welcome",
@@ -100,9 +100,15 @@ wss.on("connection", (ws) => {
     switch (message.type) {
       case "state": {
         const previous = players.get(id);
-        const state = { x: message.x, z: message.z, yaw: message.yaw, name: previous?.name ?? "Jugador" };
+        const state = {
+          x: message.x,
+          y: message.y ?? 0,
+          z: message.z,
+          yaw: message.yaw,
+          name: previous?.name ?? "Jugador",
+        };
         players.set(id, state);
-        broadcast({ type: "state", id, x: state.x, z: state.z, yaw: state.yaw }, ws);
+        broadcast({ type: "state", id, x: state.x, y: state.y, z: state.z, yaw: state.yaw }, ws);
         break;
       }
       case "set_name": {

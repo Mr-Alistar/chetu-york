@@ -124,7 +124,12 @@ export class Game {
       stateSendTimer += deltaSeconds;
       if (stateSendTimer >= NETWORK_CONFIG.stateSendIntervalSeconds) {
         stateSendTimer = 0;
-        network.sendState(player.mesh.position.x, player.mesh.position.z, player.mesh.rotation.y);
+        network.sendState(
+          player.mesh.position.x,
+          player.mesh.position.y,
+          player.mesh.position.z,
+          player.mesh.rotation.y,
+        );
       }
     });
   }

@@ -49,3 +49,13 @@ export interface AABB {
   minZ: number;
   maxZ: number;
 }
+
+/**
+ * Como `AABB`, pero con el rango vertical: a diferencia de los edificios
+ * (siempre sólidos, cualquier altura), un bloque construido se puede
+ * saltar por encima y pararse encima si se sube más alto que `maxY`.
+ */
+export interface BlockCollider extends AABB {
+  minY: number;
+  maxY: number;
+}

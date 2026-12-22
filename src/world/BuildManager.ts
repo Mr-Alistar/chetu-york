@@ -1,7 +1,7 @@
 // src/world/BuildManager.ts
 import * as THREE from "three";
 import { BUILD_CONFIG } from "../core/config";
-import type { AABB } from "../geo/types";
+import type { BlockCollider } from "../geo/types";
 import type { NetworkBlock, NetworkClient } from "../network/NetworkClient";
 
 export type ShapeName = (typeof BUILD_CONFIG.shapes)[number];
@@ -11,7 +11,7 @@ interface PlacedBlock {
   shape: ShapeName;
   color: number;
   scale: number;
-  aabb: AABB;
+  aabb: BlockCollider;
 }
 
 export interface MinimapBlock {
@@ -167,7 +167,7 @@ export class BuildManager {
   }
 
   /** AABB de cada bloque puesto, para que el jugador (y otros) choquen con ellos. */
-  getCollisionAABBs(): AABB[] {
+  getCollisionAABBs(): BlockCollider[] {
     return Array.from(this.blocks.values()).map((entry) => entry.aabb);
   }
 
@@ -350,7 +350,14 @@ export class BuildManager {
     // caminando (igual que los edificios reales, ver BuildingBuilder.ts).
     mesh.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(mesh);
-    const aabb: AABB = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
+    const aabb: BlockCollider = {
+      minX: box.min.x,
+      maxX: box.max.x,
+      minZ: box.min.z,
+      maxZ: box.max.z,
+      minY: box.min.y,
+      maxY: box.max.y,
+    };
 
     this.blocks.set(id, { mesh, shape, color, scale, aabb });
   }
