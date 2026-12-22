@@ -44,12 +44,15 @@ export interface NetworkHandlers {
 }
 
 /**
- * Cliente del multijugador LAN: se conecta al servidor de relay
- * (`server/index.mjs`) usando el mismo host con el que se cargó la
+ * Cliente del multijugador LAN: por defecto se conecta al servidor de
+ * relay (`server/index.mjs`) usando el mismo host con el que se cargó la
  * página, para funcionar igual en `localhost` que accediendo por la IP
- * local de otro equipo. Si no hay servidor corriendo, el juego sigue
- * funcionando normal en modo solo jugador (los envíos simplemente no
- * llegan a nadie).
+ * local de otro equipo. Si el cliente y el servidor quedan en dominios
+ * distintos (p. ej. alojados por separado en un hosting), se puede fijar
+ * la URL completa al compilar con la variable de entorno `VITE_WS_URL`
+ * (p. ej. `VITE_WS_URL=wss://mi-servidor.ejemplo.com`). Si no hay
+ * servidor corriendo, el juego sigue funcionando normal en modo solo
+ * jugador (los envíos simplemente no llegan a nadie).
  */
 export class NetworkClient {
   selfId: number | null = null;
@@ -64,7 +67,8 @@ export class NetworkClient {
   }
 
   private connect(): void {
-    const url = `ws://${window.location.hostname}:${NETWORK_CONFIG.port}`;
+    const configuredUrl = import.meta.env.VITE_WS_URL as string | undefined;
+    const url = configuredUrl || `ws://${window.location.hostname}:${NETWORK_CONFIG.port}`;
     try {
       this.socket = new WebSocket(url);
     } catch (error) {

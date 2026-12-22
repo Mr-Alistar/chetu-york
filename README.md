@@ -117,6 +117,31 @@ después.
 Si no hay servidor corriendo, el juego funciona igual en modo solo jugador
 (simplemente nadie más ve tu posición ni tus bloques).
 
+### Desplegar en un hosting (cliente y servidor en dominios distintos)
+
+Si el cliente (`dist/`, como sitio estático) y el servidor
+(`server/index.mjs`, como app Node.js) quedan alojados en **dominios
+separados** (típico en PaaS como Railway/Zeabur/este tipo de paneles), el
+cliente ya no puede asumir "mismo host de la página" para encontrar al
+servidor. Para eso existe la variable de entorno `VITE_WS_URL`: al
+compilar el cliente (`npm run build`), defínela con la URL completa
+(protocolo incluido) del servidor:
+
+```bash
+VITE_WS_URL=wss://tu-servidor.ejemplo.com npm run build
+```
+
+Usa `wss://` (no `ws://`) y **sin puerto** si el hosting del servidor
+expone todo detrás de HTTPS/443 (lo más común); si te sirve directo un
+puerto propio, inclúyelo (`wss://tu-servidor.ejemplo.com:8787`). Sin esta
+variable, el cliente sigue con el comportamiento de siempre (mismo host
+de la página, puerto `8787`), que es lo que quieres para LAN/desarrollo
+local.
+
+El servidor (`server/index.mjs`) ya respeta la variable `PORT` que le dé
+el hosting (`process.env.PORT ?? 8787`), así que normalmente no hace
+falta tocarle nada a él.
+
 ## De dónde salen los datos del mapa y cómo se cargan por chunks
 
 `public/data/chetumal/` contiene el mapa real, pre-partido en chunks
