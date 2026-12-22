@@ -29,6 +29,8 @@ export class RemotePlayer {
   private targetYaw: number;
   private walkPhase = 0;
   private walkAmount = 0;
+  private healthRatio = 1;
+  private healthBarVisible = false;
 
   constructor(x: number, y: number, z: number, yaw: number, name: string) {
     const model = buildPlayerMesh(REMOTE_PLAYER_COLOR);
@@ -49,9 +51,21 @@ export class RemotePlayer {
     this.nameTag.setText(name);
   }
 
-  /** Muestra la barra de vida bajo el nombre, para saber cuánta vida le queda a cada jugador que se vea. */
+  /** Guarda cuánta vida le queda (se muestra o no según `setHealthBarVisible`). */
   applyCombatState(_pvpEnabled: boolean, health: number): void {
-    this.nameTag.setHealth(health / COMBAT_CONFIG.maxHealth);
+    this.healthRatio = health / COMBAT_CONFIG.maxHealth;
+    if (this.healthBarVisible) {
+      this.nameTag.setHealth(this.healthRatio);
+    }
+  }
+
+  /** Solo tiene sentido ver la vida de los demás mientras uno mismo está en modo combate. */
+  setHealthBarVisible(visible: boolean): void {
+    if (this.healthBarVisible === visible) {
+      return;
+    }
+    this.healthBarVisible = visible;
+    this.nameTag.setHealth(visible ? this.healthRatio : null);
   }
 
   setTarget(x: number, y: number, z: number, yaw: number): void {

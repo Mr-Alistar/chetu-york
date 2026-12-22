@@ -134,6 +134,7 @@ export class Game {
       camera.update(player.mesh, mouseOrbit.angles);
       buildManager.update();
       combatManager.update(deltaSeconds);
+      multiplayer.setHealthBarsVisible(combatManager.isEnabled());
       multiplayer.update(deltaSeconds);
       this.engine.followShadowTarget(player.mesh.position.x, player.mesh.position.z);
       this.hud.update(deltaSeconds, player.mesh.position.x, player.mesh.position.z);

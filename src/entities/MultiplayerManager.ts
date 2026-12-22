@@ -16,6 +16,8 @@ export class MultiplayerManager {
   private readonly players = new Map<number, RemotePlayer>();
   /** Nombres conocidos antes de que llegue el primer "state" de ese jugador. */
   private readonly pendingNames = new Map<number, string>();
+  /** Si uno mismo está en modo combate: se le aplica a cada jugador, incluidos los que se conecten después. */
+  private healthBarsVisible = false;
 
   constructor() {
     this.group = new THREE.Group();
@@ -32,10 +34,17 @@ export class MultiplayerManager {
 
     const name = this.pendingNames.get(state.id) ?? DEFAULT_NAME;
     const player = new RemotePlayer(state.x, state.y, state.z, state.yaw, name);
+    player.setHealthBarVisible(this.healthBarsVisible);
     player.applyCombatState(state.pvpEnabled, state.health);
     player.mesh.userData["playerId"] = state.id;
     this.players.set(state.id, player);
     this.group.add(player.mesh);
+  }
+
+  /** Las barras de vida de los demás solo se ven mientras uno mismo está en modo combate. */
+  setHealthBarsVisible(visible: boolean): void {
+    this.healthBarsVisible = visible;
+    this.players.forEach((player) => player.setHealthBarVisible(visible));
   }
 
   /** Para el modo combate: a quién se le puede pegar/disparar (id + su malla). */

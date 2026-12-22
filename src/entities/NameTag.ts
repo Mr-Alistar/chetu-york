@@ -6,8 +6,8 @@ const CANVAS_HEIGHT = 80;
 
 /**
  * Etiqueta sobre un jugador: un sprite (así siempre mira a la cámara) con su
- * nombre y, si tiene el PvP activado, una barra de vida debajo (para saber
- * a quién se le puede disparar y cuánta vida le queda).
+ * nombre y, si quien mira está en modo combate, una barra de vida debajo
+ * (para saber cuánta vida le queda).
  */
 export class NameTag {
   readonly sprite: THREE.Sprite;
