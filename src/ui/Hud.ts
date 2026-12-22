@@ -24,7 +24,7 @@ export class Hud {
     const bottomLeft = document.createElement("div");
     bottomLeft.className = "hud__corner hud__bottom-left";
     bottomLeft.textContent =
-      "WASD / Flechas: mover · Clic derecho + mouse: mirar/caminar · Espacio: saltar · C: cámara · Clic en el minimapa: ampliar";
+      "WASD / Flechas: mover · Clic: activar mouse para mirar (Esc libera) · Espacio: saltar · C: cámara · Clic en el minimapa: ampliar";
 
     const bottomRight = document.createElement("div");
     bottomRight.className = "hud__corner hud__bottom-right";

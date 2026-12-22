@@ -8,16 +8,16 @@ export interface LookAngles {
 }
 
 /**
- * Mientras se mantiene presionado el botón derecho del mouse, arrastrarlo
- * orienta la cámara (y, en consecuencia, hacia dónde camina el personaje).
- * El clic izquierdo queda libre para otras interacciones futuras.
+ * Mover el mouse orienta la cámara (y, en consecuencia, hacia dónde mira y
+ * camina el personaje), sin necesidad de mantener ningún botón presionado.
+ * Un primer clic activa el bloqueo del puntero (Pointer Lock) del
+ * navegador, que es lo que permite leer el movimiento del mouse sin límite
+ * aunque el cursor "se saldría" de la pantalla; el navegador lo libera con
+ * `Esc`, y un clic vuelve a activarlo.
  */
 export class MouseOrbitInput {
   private yaw: number;
   private pitch: number;
-  private dragging = false;
-  private lastClientX = 0;
-  private lastClientY = 0;
 
   constructor(
     private readonly element: HTMLElement,
@@ -31,19 +31,18 @@ export class MouseOrbitInput {
     this.pitch = initialPitch;
 
     this.element.addEventListener("contextmenu", this.preventContextMenu);
-    this.element.addEventListener("mousedown", this.handleMouseDown);
-    window.addEventListener("mousemove", this.handleMouseMove);
-    window.addEventListener("mouseup", this.handleMouseUp);
+    this.element.addEventListener("click", this.requestPointerLock);
+    document.addEventListener("mousemove", this.handleMouseMove);
   }
 
   get angles(): LookAngles {
     return { yaw: this.yaw, pitch: this.pitch };
   }
 
-  /** Igual que arrastrar con el mouse, pero con deltas ya en radianes (p. ej. controles táctiles). */
+  /** Igual que mover el mouse, pero con deltas ya en radianes (p. ej. controles táctiles). */
   applyLookDelta(deltaYaw: number, deltaPitch: number): void {
     this.yaw -= deltaYaw;
-    this.pitch -= deltaPitch;
+    this.pitch += deltaPitch;
     this.pitch = Math.min(this.maxPitch, Math.max(this.minPitch, this.pitch));
   }
 
@@ -51,41 +50,27 @@ export class MouseOrbitInput {
     event.preventDefault();
   };
 
-  private readonly handleMouseDown = (event: MouseEvent): void => {
-    if (event.button !== 2) {
-      return;
+  private readonly requestPointerLock = (): void => {
+    if (document.pointerLockElement !== this.element) {
+      this.element.requestPointerLock();
     }
-    this.dragging = true;
-    this.lastClientX = event.clientX;
-    this.lastClientY = event.clientY;
   };
 
   private readonly handleMouseMove = (event: MouseEvent): void => {
-    if (!this.dragging) {
+    if (document.pointerLockElement !== this.element) {
       return;
     }
 
-    const deltaX = event.clientX - this.lastClientX;
-    const deltaY = event.clientY - this.lastClientY;
-    this.lastClientX = event.clientX;
-    this.lastClientY = event.clientY;
-
-    this.yaw -= deltaX * this.sensitivity;
-    this.pitch -= deltaY * this.sensitivity;
+    this.yaw -= event.movementX * this.sensitivity;
+    // Mover el mouse hacia arriba (movementY negativo) debe hacer que la
+    // cámara mire más hacia arriba, no al revés.
+    this.pitch += event.movementY * this.sensitivity;
     this.pitch = Math.min(this.maxPitch, Math.max(this.minPitch, this.pitch));
-  };
-
-  private readonly handleMouseUp = (event: MouseEvent): void => {
-    if (event.button !== 2) {
-      return;
-    }
-    this.dragging = false;
   };
 
   dispose(): void {
     this.element.removeEventListener("contextmenu", this.preventContextMenu);
-    this.element.removeEventListener("mousedown", this.handleMouseDown);
-    window.removeEventListener("mousemove", this.handleMouseMove);
-    window.removeEventListener("mouseup", this.handleMouseUp);
+    this.element.removeEventListener("click", this.requestPointerLock);
+    document.removeEventListener("mousemove", this.handleMouseMove);
   }
 }

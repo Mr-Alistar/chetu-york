@@ -26,9 +26,10 @@ pide un nombre de usuario (se muestra sobre tu cápsula, y sobre la de cada
 jugador conectado por LAN); después entra directo a la escena:
 
 - `W, A, S, D` o las flechas direccionales: mover al personaje.
-- Clic derecho + arrastrar el mouse: orientar la cámara; el personaje
-  camina y mira hacia donde apunta la cámara (el clic izquierdo queda libre
-  para futuras interacciones).
+- Clic sobre la escena: activa el bloqueo del puntero del mouse; a partir
+  de ahí, solo con mover el mouse (sin mantener ningún botón) orientas la
+  cámara, y el personaje camina y mira hacia donde apunta (`Esc` libera el
+  puntero; otro clic lo vuelve a activar).
 - Espacio: saltar.
 - `C`: cicla la cámara entre tercera persona (detrás, la de siempre),
   primera persona (desde los ojos) y "segunda persona" (desde el frente,
