@@ -23,6 +23,15 @@ interface IndexedArea {
 const GRID_CELL_METERS = 300;
 
 /**
+ * El minimapa no necesita redibujarse a 60 cuadros por segundo (nada se ve
+ * tan fino); limitar a esto de verdad baja el costo, sobre todo con mucho
+ * zoom (más detalle, más formas que rellenar). Se ignora (redibuja al
+ * instante) mientras se arrastra, hace zoom o se expande/cierra, para que
+ * esas interacciones se sigan viendo fluidas.
+ */
+const REDRAW_INTERVAL_MS = 60;
+
+/**
  * Índice espacial simple (grilla uniforme): en vez de recorrer los miles de
  * calles/edificios/polígonos de agua del mapa completo en cada cuadro para
  * ver cuáles entran en la vista, `query` solo mira las celdas que la vista
@@ -112,6 +121,10 @@ export class MiniMap {
   private playerX = 0;
   private playerZ = 0;
 
+  /** Para limitar la frecuencia de redibujado (ver `REDRAW_INTERVAL_MS`). */
+  private lastDrawTime = 0;
+  private needsRedraw = true;
+
   constructor(container: HTMLElement, onTeleport: TeleportHandler) {
     this.onTeleport = onTeleport;
 
@@ -162,6 +175,13 @@ export class MiniMap {
   ): void {
     this.playerX = playerX;
     this.playerZ = playerZ;
+
+    const now = performance.now();
+    if (!this.needsRedraw && now - this.lastDrawTime < REDRAW_INTERVAL_MS) {
+      return;
+    }
+    this.lastDrawTime = now;
+    this.needsRedraw = false;
 
     const ctx = this.context;
     const size = this.canvas.width;
@@ -425,6 +445,7 @@ export class MiniMap {
     this.canvas.classList.add("minimap--expanded");
     this.backdrop.classList.add("minimap-backdrop--visible");
     this.resizeCanvas();
+    this.needsRedraw = true;
   }
 
   private collapse(): void {
@@ -435,6 +456,7 @@ export class MiniMap {
     this.canvas.classList.remove("minimap--expanded");
     this.backdrop.classList.remove("minimap-backdrop--visible");
     this.resizeCanvas();
+    this.needsRedraw = true;
   }
 
   private resizeCanvas(): void {
@@ -470,6 +492,7 @@ export class MiniMap {
     const scale = this.canvas.width / (this.rangeMeters * 2);
     this.panX -= deltaX / scale;
     this.panZ -= deltaY / scale;
+    this.needsRedraw = true;
   };
 
   /** Rueda del mouse: acerca/aleja. En modo expandido mantiene fijo el punto bajo el cursor. */
@@ -494,6 +517,7 @@ export class MiniMap {
       this.panX += worldBefore.x - worldAfter.x;
       this.panZ += worldBefore.z - worldAfter.z;
     }
+    this.needsRedraw = true;
   };
 
   private readonly handleMouseUp = (): void => {
