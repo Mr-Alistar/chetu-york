@@ -111,4 +111,6 @@ export const MINIMAP_CONFIG = {
   borderColor: "rgba(27, 43, 52, 0.35)",
   labelColor: "#2a2420",
   labelFont: "11px 'Segoe UI', system-ui, sans-serif",
+  /** Los nombres de calle solo se dibujan con zoom igual o mayor a este (rango menor = más zoom). */
+  labelMaxRangeMeters: 140,
 };

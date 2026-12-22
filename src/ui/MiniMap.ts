@@ -121,10 +121,12 @@ export class MiniMap {
       }
     });
 
-    if (this.expanded) {
+    if (this.expanded && this.zoomRangeMeters <= MINIMAP_CONFIG.labelMaxRangeMeters) {
+      const labeledNames = new Set<string>();
       this.roads.forEach(({ feature, bounds }) => {
-        if (intersects(bounds, view)) {
+        if (feature.name && !labeledNames.has(feature.name) && intersects(bounds, view)) {
           this.drawRoadLabel(feature);
+          labeledNames.add(feature.name);
         }
       });
     }
@@ -223,30 +225,50 @@ export class MiniMap {
     ctx.stroke();
   }
 
-  /** Dibuja el nombre de una calle (si lo tiene) en el punto medio de su trazo. */
+  /**
+   * Dibuja el nombre de una calle (si lo tiene) en el punto medio de su
+   * trazo, girado para seguir la dirección de la calle (horizontal o
+   * vertical según hacia dónde corra), sin quedar nunca "de cabeza".
+   */
   private drawRoadLabel(road: RoadFeature): void {
-    if (!road.name || road.points.length < 2) {
+    const midIndex = Math.floor(road.points.length / 2);
+    const mid = road.points[midIndex];
+    if (!road.name || !mid) {
       return;
     }
-    const mid = road.points[Math.floor(road.points.length / 2)];
-    if (!mid) {
-      return;
-    }
+
     const [x, y] = this.toCanvasPoint(mid);
     const size = this.canvas.width;
     if (x < 0 || x > size || y < 0 || y > size) {
       return;
     }
 
+    const prev = road.points[Math.max(0, midIndex - 1)];
+    const next = road.points[Math.min(road.points.length - 1, midIndex + 1)];
+    let angle = 0;
+    if (prev && next) {
+      const [prevX, prevY] = this.toCanvasPoint(prev);
+      const [nextX, nextY] = this.toCanvasPoint(next);
+      angle = Math.atan2(nextY - prevY, nextX - prevX);
+      // Nunca de cabeza: si el ángulo mira "hacia la izquierda", lo invierte.
+      if (angle > Math.PI / 2 || angle < -Math.PI / 2) {
+        angle += Math.PI;
+      }
+    }
+
     const ctx = this.context;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
     ctx.font = MINIMAP_CONFIG.labelFont;
     ctx.fillStyle = MINIMAP_CONFIG.labelColor;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.strokeStyle = "rgba(255,255,255,0.75)";
     ctx.lineWidth = 3;
-    ctx.strokeText(road.name, x, y);
-    ctx.fillText(road.name, x, y);
+    ctx.strokeText(road.name, 0, 0);
+    ctx.fillText(road.name, 0, 0);
+    ctx.restore();
   }
 
   /** El jugador se dibuja siempre en el punto de la vista que le corresponde. */
