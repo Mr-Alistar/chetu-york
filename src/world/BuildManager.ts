@@ -1,6 +1,7 @@
 // src/world/BuildManager.ts
 import * as THREE from "three";
 import { BUILD_CONFIG } from "../core/config";
+import type { AABB } from "../geo/types";
 import type { NetworkBlock, NetworkClient } from "../network/NetworkClient";
 
 export type ShapeName = (typeof BUILD_CONFIG.shapes)[number];
@@ -10,6 +11,7 @@ interface PlacedBlock {
   shape: ShapeName;
   color: number;
   scale: number;
+  aabb: AABB;
 }
 
 export interface MinimapBlock {
@@ -147,6 +149,11 @@ export class BuildManager {
       z: entry.mesh.position.z,
       color: toCssColor(entry.color),
     }));
+  }
+
+  /** AABB de cada bloque puesto, para que el jugador (y otros) choquen con ellos. */
+  getCollisionAABBs(): AABB[] {
+    return Array.from(this.blocks.values()).map((entry) => entry.aabb);
   }
 
   /** Agrega un bloque que otro jugador construyó (no reenvía por red). */
@@ -302,7 +309,14 @@ export class BuildManager {
     mesh.userData["blockId"] = id;
 
     this.group.add(mesh);
-    this.blocks.set(id, { mesh, shape, color, scale });
+    // Caja alineada a los ejes a partir de la forma real (ya rotada y
+    // escalada): simple, pero suficiente para que no se pueda atravesar
+    // caminando (igual que los edificios reales, ver BuildingBuilder.ts).
+    mesh.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(mesh);
+    const aabb: AABB = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
+
+    this.blocks.set(id, { mesh, shape, color, scale, aabb });
   }
 
   private despawnBlock(id: string): void {

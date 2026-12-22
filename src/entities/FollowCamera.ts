@@ -43,14 +43,19 @@ export class FollowCamera {
   update(target: THREE.Object3D, angles: LookAngles): void {
     this.computeDesired(target, angles);
 
-    this.camera.position.lerp(this.desiredPosition, CAMERA_CONFIG.positionLerp);
+    // Hacia dónde mira la cámara responde al mouse al instante (sin
+    // suavizado): suavizarlo hacía que mirar alrededor se sintiera con
+    // retraso/"flotando", sobre todo con el mouse libre (sin clic
+    // sostenido). Solo se suaviza la posición, para que al caminar o
+    // saltar la cámara no dé tirones; en primera persona va pegada a los
+    // ojos sin ningún suavizado (cualquier retraso ahí marea).
+    if (this.mode === "first") {
+      this.camera.position.copy(this.desiredPosition);
+    } else {
+      this.camera.position.lerp(this.desiredPosition, CAMERA_CONFIG.positionLerp);
+    }
 
-    const currentLookAt = new THREE.Vector3();
-    this.camera.getWorldDirection(currentLookAt);
-    currentLookAt.add(this.camera.position);
-    currentLookAt.lerp(this.desiredLookAt, CAMERA_CONFIG.lookLerp);
-
-    this.camera.lookAt(currentLookAt);
+    this.camera.lookAt(this.desiredLookAt);
   }
 
   private computeDesired(target: THREE.Object3D, angles: LookAngles): void {

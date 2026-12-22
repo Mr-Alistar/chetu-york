@@ -61,8 +61,8 @@ export const CAMERA_CONFIG = {
   minPitch: 0.12,
   maxPitch: 1.35,
   lookHeight: 1.4,
+  /** Qué tan rápido la posición de la cámara alcanza al jugador (1 = instantáneo). */
   positionLerp: 0.14,
-  lookLerp: 0.22,
   mouseSensitivity: 0.0025,
   /** Altura de los ojos en primera persona (desde el suelo). */
   eyeHeight: 1.6,

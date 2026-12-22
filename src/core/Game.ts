@@ -60,6 +60,7 @@ export class Game {
     );
     this.engine.scene.add(buildManager.group);
     buildManager.setRaycastTargets([world.group, buildManager.group]);
+    world.setExtraColliders(() => buildManager.getCollisionAABBs());
 
     const network = new NetworkClient({
       onWelcome: (_selfId, players, blocks) => {

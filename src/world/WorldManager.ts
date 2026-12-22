@@ -1,6 +1,7 @@
 // src/world/WorldManager.ts
 import * as THREE from "three";
 import { MAP_HALF_EXTENT_M } from "../core/config";
+import type { AABB } from "../geo/types";
 import { ChunkManager } from "./ChunkManager";
 import { buildProps } from "./PropsBuilder";
 import { buildGroundPlane } from "./TerrainWater";
@@ -13,12 +14,15 @@ export interface MovementResult {
 /**
  * Terreno base (fijo) + chunks dinámicos del mapa real de Chetumal que se
  * cargan y descargan según la posición del jugador. Resuelve colisiones
- * simples AABB contra los edificios actualmente cargados.
+ * simples AABB contra los edificios actualmente cargados y, si se conecta
+ * una fuente extra (ver `setExtraColliders`, usado por `BuildManager`),
+ * también contra esos objetos (p. ej. los bloques construidos).
  */
 export class WorldManager {
   readonly group: THREE.Group;
   private readonly chunks: ChunkManager;
   private readonly halfExtent = MAP_HALF_EXTENT_M;
+  private extraCollidersProvider: (() => AABB[]) | null = null;
 
   constructor() {
     this.group = new THREE.Group();
@@ -40,6 +44,11 @@ export class WorldManager {
     this.chunks.update(playerX, playerZ);
   }
 
+  /** Agrega otra fuente de AABB a las colisiones (p. ej. los bloques construidos). */
+  setExtraColliders(provider: () => AABB[]): void {
+    this.extraCollidersProvider = provider;
+  }
+
   resolveMovement(
     currentX: number,
     currentZ: number,
@@ -48,6 +57,9 @@ export class WorldManager {
     radius: number,
   ): MovementResult {
     const aabbs = this.chunks.getLoadedBuildingAABBs();
+    if (this.extraCollidersProvider) {
+      aabbs.push(...this.extraCollidersProvider());
+    }
     const collidesAt = (x: number, z: number): boolean =>
       aabbs.some(
         (aabb) =>

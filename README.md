@@ -45,9 +45,11 @@ jugador conectado por LAN); después entra directo a la escena:
   para la escala): clic para construir, `Supr`/`Backspace` para borrar el
   bloque al que apuntas. Al apuntar a un bloque ya puesto, el siguiente se
   "imanta" exactamente contra esa cara (como las caras de un bloque de
-  Minecraft), en vez de quedar a mitad de camino. Lo que construyes se ve
-  también en el minimapa (puntos de color) y se comparte con quien esté
-  conectado por LAN.
+  Minecraft), en vez de quedar a mitad de camino. Cada bloque tiene
+  colisión real (no se puede caminar a través de él), se ve también en
+  el minimapa (puntos de color), se comparte con quien esté conectado por
+  LAN y se guarda en el servidor (`server/world-data.json`), así que
+  sigue ahí aunque se reinicie.
 
 ### Celular / tablet
 

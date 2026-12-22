@@ -5,17 +5,58 @@
 // de bloques construidos, y reenvía los mensajes de cada cliente al resto.
 // Pensado para correr en la misma red local (LAN): otros equipos se
 // conectan con la IP local de esta máquina.
+//
+// Lo construido se guarda en disco (world-data.json, junto a este archivo)
+// cada vez que alguien pone o quita un bloque, así que sobrevive a
+// reiniciar el servidor; no es una base de datos real, solo un archivo
+// JSON, pero alcanza para este alcance (un mundo compartido por LAN, sin
+// usuarios ni permisos que proteger).
 import { WebSocketServer } from "ws";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PORT = Number(process.env.PORT ?? 8787);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_FILE = path.join(__dirname, "world-data.json");
 
 const wss = new WebSocketServer({ port: PORT, host: "0.0.0.0" });
 
 /** @type {Map<number, {x:number, z:number, yaw:number, name:string}>} */
 const players = new Map();
-/** @type {Map<string, {shape:string, color:number, x:number, y:number, z:number}>} */
-const blocks = new Map();
+/** @type {Map<string, {shape:string, color:number, x:number, y:number, z:number, rotationY:number, scale:number}>} */
+const blocks = loadBlocks();
 let nextPlayerId = 1;
+let saveTimer = null;
+
+function loadBlocks() {
+  try {
+    const raw = fs.readFileSync(DATA_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    const entries = Array.isArray(parsed.blocks) ? parsed.blocks : [];
+    return new Map(entries.map(({ id, ...block }) => [id, block]));
+  } catch {
+    return new Map();
+  }
+}
+
+/** Guarda en disco con un pequeño retraso, para no escribir el archivo en cada tecla si llegan varios cambios juntos. */
+function scheduleSave() {
+  if (saveTimer) {
+    return;
+  }
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const blocksArray = Array.from(blocks.entries()).map(([id, block]) => ({ id, ...block }));
+    fs.writeFile(DATA_FILE, JSON.stringify({ blocks: blocksArray }), (err) => {
+      if (err) {
+        console.error("No se pudo guardar world-data.json:", err);
+      }
+    });
+  }, 500);
+}
+
+console.log(`Mundo cargado: ${blocks.size} bloque(s) desde ${DATA_FILE}`);
 
 function send(ws, data) {
   if (ws.readyState === ws.OPEN) {
@@ -82,11 +123,13 @@ wss.on("connection", (ws) => {
           scale: message.scale ?? 1,
         };
         blocks.set(message.id, block);
+        scheduleSave();
         broadcast({ type: "place_block", id: message.id, ...block }, ws);
         break;
       }
       case "remove_block": {
         blocks.delete(message.id);
+        scheduleSave();
         broadcast({ type: "remove_block", id: message.id }, ws);
         break;
       }
