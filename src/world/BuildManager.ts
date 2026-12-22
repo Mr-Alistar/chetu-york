@@ -220,12 +220,23 @@ export class BuildManager {
     if (hit) {
       const localNormal = hit.face?.normal ?? new THREE.Vector3(0, 1, 0);
       const normal = localNormal.clone().transformDirection(hit.object.matrixWorld);
-      return hit.point.clone().addScaledVector(normal, 0.5);
+      // Algunas vías reales quedan con el devanado invertido (ver
+      // RoadBuilder.ts) y su normal geométrica apunta hacia abajo; forzar
+      // que la normal de colocación siempre mire "hacia arriba" evita que
+      // el bloque se hunda bajo el suelo al construir sobre una de ellas.
+      if (normal.y < 0) {
+        normal.negate();
+      }
+      const point = hit.point.clone().addScaledVector(normal, 0.5);
+      point.y = Math.max(point.y, 0.5);
+      return point;
     }
 
     const forward = new THREE.Vector3();
     this.camera.getWorldDirection(forward);
-    return this.camera.position.clone().addScaledVector(forward, BUILD_CONFIG.maxPlaceDistance);
+    const point = this.camera.position.clone().addScaledVector(forward, BUILD_CONFIG.maxPlaceDistance);
+    point.y = Math.max(point.y, 0.5);
+    return point;
   }
 
   private ensureGhost(): void {
