@@ -1,5 +1,6 @@
 // src/world/BuildingBuilder.ts
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BUILDING_CONFIG } from "../core/config";
 import type { AABB, BuildingFeature } from "../geo/types";
 
@@ -8,26 +9,42 @@ export interface BuiltBuildings {
   aabbs: AABB[];
 }
 
-/** Extruye los polígonos de edificios y calcula sus AABB para colisiones. */
+/**
+ * Extruye los polígonos de edificios y calcula sus AABB para colisiones.
+ * Todos los edificios de un chunk se funden en una sola malla (con color
+ * por vértice) para que el GPU los dibuje en una sola llamada en vez de
+ * una por edificio: con miles de edificios reales, esto es la diferencia
+ * entre un juego fluido y uno que se arrastra.
+ */
 export function buildBuildings(features: BuildingFeature[]): BuiltBuildings {
   const group = new THREE.Group();
   group.name = "Buildings";
   const aabbs: AABB[] = [];
+  const geometries: THREE.BufferGeometry[] = [];
 
   features.forEach((feature) => {
     if (feature.footprint.length < 3) {
       return;
     }
 
-    const mesh = buildBuildingMesh(feature);
-    group.add(mesh);
+    geometries.push(buildBuildingGeometry(feature));
     aabbs.push(computeFootprintAABB(feature.footprint));
   });
+
+  if (geometries.length > 0) {
+    const merged = mergeGeometries(geometries, false);
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = "Buildings_merged";
+    group.add(mesh);
+  }
 
   return { group, aabbs };
 }
 
-function buildBuildingMesh(feature: BuildingFeature): THREE.Mesh {
+function buildBuildingGeometry(feature: BuildingFeature): THREE.BufferGeometry {
   const height = resolveBuildingHeight(feature);
 
   const shape = new THREE.Shape(
@@ -39,15 +56,23 @@ function buildBuildingMesh(feature: BuildingFeature): THREE.Mesh {
   });
   geometry.rotateX(-Math.PI / 2);
   geometry.computeVertexNormals();
+  geometry.deleteAttribute("uv");
 
-  const color = pickDeterministicColor(feature.id);
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
+  applyVertexColor(geometry, pickDeterministicColor(feature.id));
+  return geometry;
+}
 
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.name = `Building_${feature.id}`;
-  return mesh;
+/** Pinta toda la geometría con un color sólido, vértice por vértice. */
+function applyVertexColor(geometry: THREE.BufferGeometry, colorHex: number): void {
+  const color = new THREE.Color(colorHex);
+  const vertexCount = geometry.attributes["position"]?.count ?? 0;
+  const colors = new Float32Array(vertexCount * 3);
+  for (let i = 0; i < vertexCount; i++) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 }
 
 function resolveBuildingHeight(feature: BuildingFeature): number {

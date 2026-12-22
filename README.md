@@ -29,9 +29,13 @@ entra directamente a la escena:
   camina y mira hacia donde apunta la cámara (el clic izquierdo queda libre
   para futuras interacciones).
 - Espacio: saltar.
+- `C`: cicla la cámara entre tercera persona (detrás, la de siempre),
+  primera persona (desde los ojos) y "segunda persona" (desde el frente,
+  mirando al personaje de cara).
 - Clic en el minimapa (esquina superior derecha): lo expande al centro de
-  la pantalla, donde se puede arrastrar para explorar lo ya cargado;
-  clic afuera lo vuelve a cerrar.
+  la pantalla, donde se puede arrastrar para explorar lo ya cargado
+  (rueda del mouse: zoom); clic afuera lo cierra, clic adentro teletransporta
+  al jugador a ese punto.
 
 Otros comandos disponibles:
 
@@ -87,6 +91,17 @@ ampliar el área:
 > Si cambias el tamaño del área jugable, ajusta `MAP_HALF_EXTENT_M` en
 > `src/core/config.ts` (controla el límite de colisión y el plano de suelo).
 
+## Rendimiento
+
+Con miles de edificios y vías reales, dibujar una malla por cada uno sería
+muy lento. Por eso, al cargar cada chunk (`world/BuildingBuilder.ts`,
+`RoadBuilder.ts`, `TerrainWater.ts`), todas sus geometrías se funden en una
+sola malla por tipo (edificios con color por vértice, avenidas, calles,
+agua), reduciendo cientos de llamadas de dibujo a unas pocas por chunk. La
+sombra del sol también sigue al jugador con un mapa de sombras chico
+(en vez de uno grande y fijo cubriendo todo el mapa), y usa `PCFShadowMap`
+en vez de la variante "soft", más cara.
+
 ## Estructura del proyecto
 
 ```
@@ -104,6 +119,7 @@ src/
 
 Movimiento y salto del personaje por el mapa real de Chetumal (cargado por
 chunks), con colisiones simples contra edificios y límites del mundo,
-cámara orientable con el mouse (clic derecho) y minimapa expandible. No
+cámara orientable con el mouse (clic derecho) con tres modos (1ra/2da/3ra
+persona, tecla `C`) y minimapa expandible con zoom y teletransporte. No
 incluye pantalla de inicio, menús, misiones ni NPCs; esas mecánicas se
 agregarán en iteraciones futuras sobre esta misma arquitectura.

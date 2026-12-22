@@ -5,6 +5,7 @@ export class Hud {
   private readonly root: HTMLDivElement;
   private readonly fpsLabel: HTMLDivElement;
   private readonly coordsLabel: HTMLDivElement;
+  private readonly cameraModeLabel: HTMLDivElement;
 
   private frameCount = 0;
   private elapsedSinceUpdate = 0;
@@ -17,12 +18,13 @@ export class Hud {
     topLeft.className = "hud__corner hud__top-left";
     this.fpsLabel = document.createElement("div");
     this.coordsLabel = document.createElement("div");
-    topLeft.append(this.fpsLabel, this.coordsLabel);
+    this.cameraModeLabel = document.createElement("div");
+    topLeft.append(this.fpsLabel, this.coordsLabel, this.cameraModeLabel);
 
     const bottomLeft = document.createElement("div");
     bottomLeft.className = "hud__corner hud__bottom-left";
     bottomLeft.textContent =
-      "WASD / Flechas: mover · Clic derecho + mouse: mirar/caminar · Espacio: saltar · Clic en el minimapa: ampliar";
+      "WASD / Flechas: mover · Clic derecho + mouse: mirar/caminar · Espacio: saltar · C: cámara · Clic en el minimapa: ampliar";
 
     const bottomRight = document.createElement("div");
     bottomRight.className = "hud__corner hud__bottom-right";
@@ -48,5 +50,9 @@ export class Hud {
     }
 
     this.coordsLabel.textContent = `X: ${positionX.toFixed(1)}  Z: ${positionZ.toFixed(1)}`;
+  }
+
+  setCameraModeLabel(label: string): void {
+    this.cameraModeLabel.textContent = `Cámara: ${label}`;
   }
 }

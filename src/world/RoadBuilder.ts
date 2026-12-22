@@ -1,54 +1,66 @@
 // src/world/RoadBuilder.ts
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ROAD_CONFIG } from "../core/config";
 import type { LocalPoint, RoadFeature } from "../geo/types";
 
-/** Construye las mallas de todas las calles y avenidas del mapa. */
+/**
+ * Construye las mallas de todas las calles y avenidas del mapa, fundiendo
+ * cada grupo (avenidas / calles) en una sola malla por chunk: dibujar una
+ * calle por llamada se nota mucho con miles de vías reales cargadas.
+ */
 export function buildRoads(roadFeatures: RoadFeature[]): THREE.Group {
   const group = new THREE.Group();
   group.name = "Roads";
 
+  const avenueGeometries: THREE.BufferGeometry[] = [];
+  const streetGeometries: THREE.BufferGeometry[] = [];
+
   roadFeatures.forEach((feature) => {
-    const mesh = buildRoadMesh(feature);
-    if (mesh) {
-      group.add(mesh);
+    const geometry = buildRoadGeometry(feature);
+    if (!geometry) {
+      return;
     }
+    (feature.roadKind === "avenue" ? avenueGeometries : streetGeometries).push(geometry);
   });
+
+  if (avenueGeometries.length > 0) {
+    group.add(buildMergedRoadMesh(avenueGeometries, ROAD_CONFIG.avenueColor, "Avenues_merged"));
+  }
+  if (streetGeometries.length > 0) {
+    group.add(buildMergedRoadMesh(streetGeometries, ROAD_CONFIG.streetColor, "Streets_merged"));
+  }
 
   return group;
 }
 
-function buildRoadMesh(feature: RoadFeature): THREE.Mesh | null {
+function buildMergedRoadMesh(geometries: THREE.BufferGeometry[], color: number, name: string): THREE.Mesh {
+  const merged = mergeGeometries(geometries, false);
+  // El sentido de digitalización de cada vía en OSM varía, así que el
+  // devanado de triángulos no siempre mira hacia arriba: doble cara evita
+  // que la calle desaparezca por culling visto desde la cámara.
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.receiveShadow = true;
+  mesh.name = name;
+  return mesh;
+}
+
+function buildRoadGeometry(feature: RoadFeature): THREE.BufferGeometry | null {
   if (feature.points.length < 2) {
     return null;
   }
 
   const width =
-    feature.roadKind === "avenue"
-      ? ROAD_CONFIG.avenueWidthM
-      : ROAD_CONFIG.streetWidthM;
-  const color =
-    feature.roadKind === "avenue" ? ROAD_CONFIG.avenueColor : ROAD_CONFIG.streetColor;
-
+    feature.roadKind === "avenue" ? ROAD_CONFIG.avenueWidthM : ROAD_CONFIG.streetWidthM;
   const geometry = buildRibbonGeometry(feature.points, width);
-  // El sentido de digitalización de cada vía en OSM varía, así que el
-  // devanado de triángulos no siempre mira hacia arriba: doble cara evita
-  // que la calle desaparezca por culling visto desde la cámara.
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 1,
-    side: THREE.DoubleSide,
-  });
 
-  const mesh = new THREE.Mesh(geometry, material);
   // Dos calles que se cruzan (p. ej. en una intersección real) quedarían
   // exactamente a la misma altura y el GPU parpadearía entre cuál dibujar
   // encima (z-fighting); un offset mínimo y determinístico por id lo evita.
   const baseY = feature.roadKind === "avenue" ? 0.015 : 0.01;
-  mesh.position.y = baseY + hashIdToOffset(feature.id);
-  mesh.receiveShadow = true;
-  mesh.name = `Road_${feature.id}`;
-  return mesh;
+  geometry.translate(0, baseY + hashIdToOffset(feature.id), 0);
+  return geometry;
 }
 
 /** Offset vertical pequeño y determinístico (0 a ~4mm) a partir del hash del id. */

@@ -48,7 +48,12 @@ export const PLAYER_CONFIG = {
   gravity: 22,
 };
 
-/** Cámara en tercera persona orbitando al jugador, orientada con el mouse. */
+/**
+ * Cámara orbitando al jugador, orientada con el mouse (clic derecho). Con
+ * la tecla C se cicla entre tercera persona (por detrás, la de siempre),
+ * primera persona (desde los ojos) y "segunda persona" (desde el frente,
+ * mirando al personaje de cara).
+ */
 export const CAMERA_CONFIG = {
   radius: 10.3,
   initialYaw: 0,
@@ -59,6 +64,10 @@ export const CAMERA_CONFIG = {
   positionLerp: 0.14,
   lookLerp: 0.22,
   mouseSensitivity: 0.0025,
+  /** Altura de los ojos en primera persona (desde el suelo). */
+  eyeHeight: 1.6,
+  /** Qué tan lejos adelante se proyecta la mirada en primera persona. */
+  firstPersonLookDistance: 10,
 };
 
 export const BUILDING_CONFIG = {

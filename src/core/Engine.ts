@@ -2,11 +2,15 @@
 import * as THREE from "three";
 
 /** Encapsula el renderer, la escena, las luces y el bucle de render. */
+/** Desplazamiento fijo del sol respecto al punto que está iluminando/siguiendo. */
+const SUN_OFFSET = new THREE.Vector3(80, 120, 40);
+
 export class Engine {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
 
+  private readonly sunLight: THREE.DirectionalLight;
   private animationHandle: number | null = null;
   private lastFrameTime = performance.now();
 
@@ -26,28 +30,41 @@ export class Engine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCF (no "soft") es notablemente más barato que PCFSoftShadowMap y,
+    // con el estilo low-poly, la diferencia de calidad es mínima.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
-    this.addLights();
+    this.sunLight = this.addLights();
 
     window.addEventListener("resize", this.handleResize);
   }
 
-  private addLights(): void {
+  private addLights(): THREE.DirectionalLight {
     const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0xcfe0c8, 0.9);
     this.scene.add(hemisphereLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff4e0, 1.1);
-    sunLight.position.set(80, 120, 40);
+    sunLight.position.copy(SUN_OFFSET);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
-    sunLight.shadow.camera.left = -200;
-    sunLight.shadow.camera.right = 200;
-    sunLight.shadow.camera.top = 200;
-    sunLight.shadow.camera.bottom = -200;
-    sunLight.shadow.camera.far = 500;
+    // Un mapa de sombras más chico, pero que sigue al jugador (ver
+    // `followShadowTarget`), se ve igual de bien cerca de él y cuesta
+    // mucho menos que uno grande y fijo cubriendo todo el mapa.
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.left = -90;
+    sunLight.shadow.camera.right = 90;
+    sunLight.shadow.camera.top = 90;
+    sunLight.shadow.camera.bottom = -90;
+    sunLight.shadow.camera.far = 400;
     this.scene.add(sunLight);
+    this.scene.add(sunLight.target);
+    return sunLight;
+  }
+
+  /** Mueve el sol (y su cámara de sombras) para que siga centrado en el jugador. */
+  followShadowTarget(x: number, z: number): void {
+    this.sunLight.target.position.set(x, 0, z);
+    this.sunLight.position.set(x + SUN_OFFSET.x, SUN_OFFSET.y, z + SUN_OFFSET.z);
   }
 
   private readonly handleResize = (): void => {

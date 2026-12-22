@@ -1,5 +1,5 @@
 // src/core/Game.ts
-import { FollowCamera } from "../entities/FollowCamera";
+import { CAMERA_MODE_LABELS, CAMERA_MODE_ORDER, FollowCamera } from "../entities/FollowCamera";
 import { PlayerController } from "../entities/PlayerController";
 import { loadWorldData } from "../geo/OsmLoader";
 import { Hud } from "../ui/Hud";
@@ -41,6 +41,8 @@ export class Game {
 
     const camera = new FollowCamera(this.engine.camera);
     camera.snapTo(player.mesh, mouseOrbit.angles);
+    this.hud.setCameraModeLabel(CAMERA_MODE_LABELS[CAMERA_MODE_ORDER[0] ?? "third"]);
+    let cameraModeIndex = 0;
 
     const minimap = new MiniMap(this.container, (x, z) => {
       player.teleportTo(x, z);
@@ -53,9 +55,19 @@ export class Game {
       });
 
     this.engine.start((deltaSeconds) => {
+      if (this.input.consumeCameraCycleRequest()) {
+        cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODE_ORDER.length;
+        const mode = CAMERA_MODE_ORDER[cameraModeIndex] ?? "third";
+        camera.setMode(mode);
+        camera.snapTo(player.mesh, mouseOrbit.angles);
+        player.mesh.visible = mode !== "first";
+        this.hud.setCameraModeLabel(CAMERA_MODE_LABELS[mode]);
+      }
+
       world.update(player.mesh.position.x, player.mesh.position.z);
       player.update(deltaSeconds);
       camera.update(player.mesh, mouseOrbit.angles);
+      this.engine.followShadowTarget(player.mesh.position.x, player.mesh.position.z);
       this.hud.update(deltaSeconds, player.mesh.position.x, player.mesh.position.z);
       minimap.update(player.mesh.position.x, player.mesh.position.z, player.mesh.rotation.y);
     });

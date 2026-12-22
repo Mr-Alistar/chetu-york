@@ -4,6 +4,7 @@
 export class InputManager {
   private readonly pressedKeys = new Set<string>();
   private jumpRequested = false;
+  private cameraCycleRequested = false;
 
   constructor() {
     window.addEventListener("keydown", this.handleKeyDown);
@@ -11,8 +12,13 @@ export class InputManager {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.code === "Space" && !event.repeat) {
-      this.jumpRequested = true;
+    if (!event.repeat) {
+      if (event.code === "Space") {
+        this.jumpRequested = true;
+      }
+      if (event.code === "KeyC") {
+        this.cameraCycleRequested = true;
+      }
     }
     this.pressedKeys.add(event.code);
   };
@@ -41,6 +47,15 @@ export class InputManager {
   consumeJumpRequest(): boolean {
     if (this.jumpRequested) {
       this.jumpRequested = false;
+      return true;
+    }
+    return false;
+  }
+
+  /** Devuelve `true` una sola vez por cada pulsación de "C" (cambiar cámara). */
+  consumeCameraCycleRequest(): boolean {
+    if (this.cameraCycleRequested) {
+      this.cameraCycleRequested = false;
       return true;
     }
     return false;
