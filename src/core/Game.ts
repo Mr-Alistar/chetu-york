@@ -135,7 +135,7 @@ export class Game {
       world.update(player.mesh.position.x, player.mesh.position.z);
       player.update(deltaSeconds);
       camera.update(player.mesh, mouseOrbit.angles);
-      buildManager.update();
+      buildManager.update(player.mesh.position.x, player.mesh.position.z);
       combatManager.update(deltaSeconds);
       multiplayer.setHealthBarsVisible(combatManager.isEnabled());
       multiplayer.update(deltaSeconds);

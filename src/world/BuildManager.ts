@@ -15,9 +15,22 @@ interface PlacedBlock {
   slot: number;
   color: number;
   scale: number;
+  rotationY: number;
+  /** Siempre en coordenadas de mundo "de verdad" (no relativas a `renderOrigin`). */
   position: THREE.Vector3;
   aabb: BlockCollider;
 }
+
+/**
+ * Más allá de esta distancia (metros) del origen de render actual, se
+ * recentra (ver `recenterOrigin`): el `instanceMatrix` de un
+ * `InstancedMesh` se guarda en un `Float32Array` en la GPU, que a
+ * coordenadas de mundo grandes (lejos de Chetumal) ya no tiene precisión
+ * de sobra para un bloque de 1 metro — se nota como un tembleque/vibración
+ * de los bloques puestos. Guardar cada instancia relativa a un origen que
+ * se recentra cerca del jugador mantiene esos números siempre chicos.
+ */
+const RECENTER_THRESHOLD_M = 1000;
 
 /**
  * Todos los bloques de una misma forma viven en un solo `THREE.InstancedMesh`
@@ -72,6 +85,8 @@ export class BuildManager {
 
   private readonly blocks = new Map<string, PlacedBlock>();
   private readonly shapeInstances: Record<ShapeName, ShapeInstances>;
+  /** Ver `RECENTER_THRESHOLD_M`. Arranca en el jugador (siempre cerca de 0 al inicio). */
+  private readonly renderOrigin = new THREE.Vector3(0, 0, 0);
   private readonly raycaster = new THREE.Raycaster();
   private raycastTargets: THREE.Object3D[] = [];
   /** Posición del mouse en coordenadas normalizadas (-1 a 1); la cruz del HUD la sigue. */
@@ -143,8 +158,15 @@ export class BuildManager {
     }
   }
 
-  /** Llamar una vez por cuadro: solo hace algo si el modo está activo. */
-  update(): void {
+  /** Llamar una vez por cuadro, con la posición actual del jugador. */
+  update(playerX: number, playerZ: number): void {
+    if (
+      Math.abs(playerX - this.renderOrigin.x) > RECENTER_THRESHOLD_M ||
+      Math.abs(playerZ - this.renderOrigin.z) > RECENTER_THRESHOLD_M
+    ) {
+      this.recenterOrigin(playerX, playerZ);
+    }
+
     if (!this.enabled) {
       return;
     }
@@ -401,9 +423,21 @@ export class BuildManager {
     instances.slotId[slot] = id;
 
     const position = new THREE.Vector3(x, y, z);
+    const scaleVec = new THREE.Vector3(scale, scale, scale);
     const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotationY, 0));
-    const matrix = new THREE.Matrix4().compose(position, quaternion, new THREE.Vector3(scale, scale, scale));
-    instances.mesh.setMatrixAt(slot, matrix);
+
+    // Matriz "de verdad" (coordenadas de mundo reales): sirve para la caja
+    // de colisión, que el resto del juego compara contra la posición real
+    // del jugador. La que se le pasa a la GPU (`setMatrixAt`) usa
+    // coordenadas relativas a `renderOrigin` en vez de las reales (ver
+    // `RECENTER_THRESHOLD_M`).
+    const worldMatrix = new THREE.Matrix4().compose(position, quaternion, scaleVec);
+    const instanceMatrix = new THREE.Matrix4().compose(
+      position.clone().sub(this.renderOrigin),
+      quaternion,
+      scaleVec,
+    );
+    instances.mesh.setMatrixAt(slot, instanceMatrix);
     instances.mesh.instanceMatrix.needsUpdate = true;
     instances.mesh.setColorAt(slot, new THREE.Color(color));
     if (instances.mesh.instanceColor) {
@@ -413,7 +447,7 @@ export class BuildManager {
     // Caja alineada a los ejes a partir de la forma real (ya rotada y
     // escalada): simple, pero suficiente para que no se pueda atravesar
     // caminando (igual que los edificios reales, ver BuildingBuilder.ts).
-    const box = instances.geometryBounds.clone().applyMatrix4(matrix);
+    const box = instances.geometryBounds.clone().applyMatrix4(worldMatrix);
     const aabb: BlockCollider = {
       minX: box.min.x,
       maxX: box.max.x,
@@ -423,7 +457,33 @@ export class BuildManager {
       maxY: box.max.y,
     };
 
-    this.blocks.set(id, { shape, slot, color, scale, position, aabb });
+    this.blocks.set(id, { shape, slot, color, scale, rotationY, position, aabb });
+  }
+
+  /**
+   * Recentra el origen de render cerca del jugador (ver `RECENTER_THRESHOLD_M`):
+   * reescribe la matriz de cada bloque ya puesto, relativa al nuevo origen,
+   * y desplaza `this.group` (que ya no se mueve solo, como un chunk) para
+   * compensar — la posición "de verdad" de cada bloque no cambia en nada.
+   */
+  private recenterOrigin(originX: number, originZ: number): void {
+    this.renderOrigin.set(originX, 0, originZ);
+    this.group.position.set(originX, 0, originZ);
+
+    for (const entry of this.blocks.values()) {
+      const instances = this.shapeInstances[entry.shape];
+      const scaleVec = new THREE.Vector3(entry.scale, entry.scale, entry.scale);
+      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, entry.rotationY, 0));
+      const instanceMatrix = new THREE.Matrix4().compose(
+        entry.position.clone().sub(this.renderOrigin),
+        quaternion,
+        scaleVec,
+      );
+      instances.mesh.setMatrixAt(entry.slot, instanceMatrix);
+    }
+    BUILD_CONFIG.shapes.forEach((shape) => {
+      this.shapeInstances[shape].mesh.instanceMatrix.needsUpdate = true;
+    });
   }
 
   private despawnBlock(id: string): void {
