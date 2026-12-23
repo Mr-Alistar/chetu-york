@@ -18,9 +18,20 @@ const STATIC_OVERVIEW_PATH = path.join(__dirname, "..", "public", "data", "chetu
 
 /** Tamaño (grados) de cada celda de la rejilla de caché. ~300m en latitud. */
 const GRID_DEG = 0.0027;
-const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+/**
+ * Varios espejos públicos de Overpass (operados por distintos equipos, no
+ * solo balanceo del mismo detrás de un DNS): el principal se satura seguido
+ * fuera de Chetumal (ver README), así que cada intento rota al siguiente
+ * espejo en vez de insistir en el mismo que ya está lleno.
+ */
+const OVERPASS_URLS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.openstreetmap.fr/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+];
 const USER_AGENT = "Chetumal3D/1.0 (mapa en vivo, uso dentro del propio juego)";
-const MAX_ATTEMPTS = 4;
+const MAX_ATTEMPTS = OVERPASS_URLS.length * 2;
 
 /** En memoria: evita leer/escribir disco de más y deduplica pedidos simultáneos de la misma celda. */
 const memoryCache = new Map();
@@ -51,9 +62,9 @@ function cellBounds(gx, gz) {
   };
 }
 
-async function queryOverpass(bounds) {
+async function queryOverpass(bounds, mirrorUrl) {
   const query = `[out:json][timeout:25];(way["highway"](${bounds.south},${bounds.west},${bounds.north},${bounds.east});way["natural"="water"](${bounds.south},${bounds.west},${bounds.north},${bounds.east});way["landuse"="reservoir"](${bounds.south},${bounds.west},${bounds.north},${bounds.east}););out geom;`;
-  const response = await fetch(OVERPASS_URL, {
+  const response = await fetch(mirrorUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -63,7 +74,7 @@ async function queryOverpass(bounds) {
     // Overpass a veces "acepta" la conexión pero nunca responde cuando está
     // saturado (en vez de dar 502 de una vez); sin este límite, una celda
     // colgada bloquearía la cola entera (ver `overpassQueue`) por mucho rato.
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) {
     throw new Error(`Overpass HTTP ${response.status}`);
@@ -102,13 +113,15 @@ async function fetchCell(gx, gz) {
   const bounds = cellBounds(gx, gz);
   let lastError = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const mirrorUrl = OVERPASS_URLS[(attempt - 1) % OVERPASS_URLS.length];
     try {
-      const elements = await queryOverpass(bounds);
+      const elements = await queryOverpass(bounds, mirrorUrl);
       return elements.map(elementToFeature).filter((feature) => feature !== null);
     } catch (error) {
       lastError = error;
+      console.error(`Overpass (${mirrorUrl}) falló en intento ${attempt}/${MAX_ATTEMPTS}:`, error.message);
       if (attempt < MAX_ATTEMPTS) {
-        await new Promise((resolve) => setTimeout(resolve, 3000 * attempt));
+        await new Promise((resolve) => setTimeout(resolve, 1500));
       }
     }
   }

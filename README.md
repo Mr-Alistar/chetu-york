@@ -161,6 +161,12 @@ API](https://overpass-api.de/) (OpenStreetMap) **en vivo**, por chunk de
   repo) cada celda la primera vez que se pide, para no volver a golpear a
   Overpass después; los pedidos a Overpass van en cola (uno a la vez, con
   reintentos) para no parecer un abuso.
+- **Varios espejos de Overpass** (`OVERPASS_URLS` en `osmProxy.mjs`:
+  overpass-api.de, kumi.systems, openstreetmap.fr, private.coffee): cada
+  reintento de una celda rota al siguiente espejo en vez de insistir en el
+  mismo. El principal (overpass-api.de) es el que más se satura fuera de
+  Chetumal; los demás, operados por otra gente, suelen responder aunque el
+  principal esté dando 502.
 - **Chetumal viene pre-cargado**: al arrancar, si la caché está vacía, el
   servidor la siembra de una vez con `public/data/chetumal/overview.geojson`
   (el dataset que ya se había generado antes a mano), así que el área que
@@ -169,13 +175,13 @@ API](https://overpass-api.de/) (OpenStreetMap) **en vivo**, por chunk de
 > **Limitación conocida**: el endpoint público de Overpass está pensado
 > para uso humano/de navegador, no para pedidos automáticos sostenidos — su
 > propia página de error lo dice ("for automated or high-volume use, run a
-> local Overpass API instance"). Fuera de Chetumal (zona ya cacheada), un
-> área nueva puede tardar varios segundos o fallar (con reintentos y
-> backoff) si Overpass está saturado; el juego no se rompe (sigue
-> funcionando con lo ya cargado), solo ese chunk queda sin calles hasta que
-> el próximo intento tenga éxito. Para un uso serio y confiable en todo el
-> mundo, lo correcto a futuro es correr un Overpass propio (self-hosted)
-> en vez de depender del público.
+> local Overpass API instance"). Rotar entre varios espejos (arriba) baja
+> mucho las fallas fuera de Chetumal, pero no las elimina: si **todos** los
+> espejos están saturados a la vez, ese chunk queda sin calles hasta que un
+> reintento tenga éxito (el juego no se rompe, sigue funcionando con lo ya
+> cargado). Para un uso serio y confiable en todo el mundo, lo correcto a
+> futuro es correr un Overpass propio (self-hosted) en vez de depender de
+> los públicos.
 >
 > Además, la proyección lat/lon → metros (`src/geo/projection.ts`) sigue
 > siendo un plano tangente simple centrado en Chetumal: es precisa cerca de
