@@ -9,33 +9,23 @@ export const MAP_ORIGIN = {
   lon: -88.2999,
 };
 
-/** Mitad del lado (en metros) del área jugable cuadrada alrededor del origen. */
-export const MAP_HALF_EXTENT_M = 3000;
-
 /**
- * El mapa real de Chetumal está pre-partido en chunks estáticos (ver
- * `public/data/chetumal/`) para cargar y renderizar solo el área cercana al
- * jugador; el mundo se "amplía" conforme camina, sin descargar todo de una
- * vez.
+ * El mundo ya no tiene límite fijo: el mapa real (calles y agua de
+ * OpenStreetMap) se pide al servidor en vivo por chunk, según hacia dónde
+ * camine el jugador (en cualquier parte del mundo), y se cachea en disco
+ * ahí (ver `server/index.mjs`) para no volver a pedirlo después.
  */
 export const CHUNK_CONFIG = {
-  manifestUrl: "/data/chetumal/manifest.json",
-  chunkUrl: (cx: number, cz: number): string => `/data/chetumal/chunks/${cx}_${cz}.geojson`,
+  /** Ruta (en el servidor del WebSocket, ver `NETWORK_CONFIG`) para pedir el área de un chunk. */
+  areaPath: "/osm/area",
   sizeMeters: 300,
   /** Radio (en chunks) alrededor del jugador que se mantiene cargado. */
   loadRadiusChunks: 2,
   /** Chunks extra de margen antes de descargar, para evitar parpadeo en el borde. */
   unloadMarginChunks: 1,
+  /** Si un chunk falla al pedirse (sin red, servidor caído, etc.), cuánto esperar antes de reintentar. */
+  retryDelayMs: 5000,
 };
-
-/**
- * Dataset único con TODO el mapa real (todas las calles, edificios y agua
- * de los chunks, ya combinados), usado solo por el minimapa: a diferencia
- * del mundo 3D (que carga por chunks cerca del jugador), el minimapa
- * siempre puede mostrar cualquier parte del mapa, incluso lejos de donde
- * el jugador está parado.
- */
-export const OVERVIEW_DATA_URL = "/data/chetumal/overview.geojson";
 
 export const PLAYER_CONFIG = {
   radius: 0.4,
@@ -87,6 +77,8 @@ export const ROAD_CONFIG = {
 export const WATER_CONFIG = {
   color: 0x3fb6c9,
   groundColor: 0xe9e4d8,
+  /** Lado (metros) del plano de "suelo" de respaldo bajo las calles; sigue al jugador (ver `WorldManager`). */
+  groundPlaneSizeM: 2400,
 };
 
 export const COLLISION_CONFIG = {

@@ -1,7 +1,6 @@
 // src/world/WorldManager.ts
 import * as THREE from "three";
-import { MAP_HALF_EXTENT_M } from "../core/config";
-import type { BlockCollider } from "../geo/types";
+import type { BlockCollider, RoadFeature, WaterFeature } from "../geo/types";
 import { ChunkManager } from "./ChunkManager";
 import { buildProps } from "./PropsBuilder";
 import { buildGroundPlane } from "./TerrainWater";
@@ -26,27 +25,32 @@ const STEP_CLEARANCE = 0.05;
 export class WorldManager {
   readonly group: THREE.Group;
   private readonly chunks: ChunkManager;
-  private readonly halfExtent = MAP_HALF_EXTENT_M;
+  private readonly groundMesh: THREE.Mesh;
   private extraCollidersProvider: (() => BlockCollider[]) | null = null;
 
   constructor() {
     this.group = new THREE.Group();
     this.group.name = "World";
-    this.group.add(buildGroundPlane());
+    this.groundMesh = buildGroundPlane();
+    this.group.add(this.groundMesh);
     this.group.add(buildProps());
 
     this.chunks = new ChunkManager();
     this.group.add(this.chunks.group);
   }
 
-  /** Carga el manifest de chunks disponibles; debe esperarse antes de `update`. */
-  async init(): Promise<void> {
-    await this.chunks.init();
+  /** Avisa con las calles/agua de cada chunk recién cargado (lo usa el minimapa para ir completando lo explorado). */
+  setOnChunkData(handler: (roads: RoadFeature[], water: WaterFeature[]) => void): void {
+    this.chunks.setOnChunkData(handler);
   }
 
   /** Carga/descarga chunks alrededor del jugador. Llamar una vez por frame. */
   update(playerX: number, playerZ: number): void {
     this.chunks.update(playerX, playerZ);
+    // El mundo ya no tiene límite fijo, así que el plano de suelo de
+    // respaldo sigue al jugador en vez de quedarse fijo en un punto.
+    this.groundMesh.position.x = playerX;
+    this.groundMesh.position.z = playerZ;
   }
 
   /** Agrega otra fuente de colisionables (p. ej. los bloques construidos). */
@@ -114,10 +118,6 @@ export class WorldManager {
     if (!collidesAt(x, candidateZ)) {
       z = candidateZ;
     }
-
-    const limit = this.halfExtent - radius;
-    x = THREE.MathUtils.clamp(x, -limit, limit);
-    z = THREE.MathUtils.clamp(z, -limit, limit);
 
     return { x, z };
   }

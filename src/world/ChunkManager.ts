@@ -1,8 +1,10 @@
 // src/world/ChunkManager.ts
 import * as THREE from "three";
 import { CHUNK_CONFIG } from "../core/config";
-import { loadWorldData } from "../geo/OsmLoader";
-import type { AABB } from "../geo/types";
+import { parseWorldData } from "../geo/OsmLoader";
+import { unprojectToLatLon } from "../geo/projection";
+import type { AABB, RoadFeature, WaterFeature, WorldData } from "../geo/types";
+import { getApiBaseUrl } from "../network/apiBase";
 import { buildRoads } from "./RoadBuilder";
 import { buildWaterMeshes } from "./TerrainWater";
 
@@ -11,9 +13,7 @@ interface LoadedChunk {
   aabbs: AABB[];
 }
 
-interface ChunkManifest {
-  chunks: [number, number][];
-}
+export type ChunkDataHandler = (roads: RoadFeature[], water: WaterFeature[]) => void;
 
 function chunkKey(cx: number, cz: number): string {
   return `${cx}_${cz}`;
@@ -25,50 +25,48 @@ function parseChunkKey(key: string): [number, number] {
 }
 
 /**
- * Carga y descarga chunks estáticos del mapa real de Chetumal alrededor del
- * jugador, para poder recorrer una ciudad grande sin tener todo el mapa en
- * memoria ni en la escena a la vez: el mundo se "amplía" conforme camina.
+ * Carga y descarga chunks dinámicos del mapa real (calles y agua de
+ * OpenStreetMap) alrededor del jugador, pidiéndolos en vivo al servidor
+ * (ver `server/index.mjs`, que a su vez los cachea en disco): el mundo se
+ * "amplía" conforme camina, en cualquier parte, sin depender de datos
+ * pre-generados de antemano.
  */
 export class ChunkManager {
   readonly group: THREE.Group;
 
-  private readonly availableChunks = new Set<string>();
   private readonly loaded = new Map<string, LoadedChunk>();
   private readonly pending = new Set<string>();
-  private manifestReady = false;
+  private readonly retryAfter = new Map<string, number>();
+  private onChunkData: ChunkDataHandler | null = null;
 
   constructor() {
     this.group = new THREE.Group();
     this.group.name = "Chunks";
   }
 
-  async init(): Promise<void> {
-    const response = await fetch(CHUNK_CONFIG.manifestUrl);
-    if (!response.ok) {
-      throw new Error(`No se pudo cargar el manifest de chunks: ${response.status}`);
-    }
-    const manifest = (await response.json()) as ChunkManifest;
-    manifest.chunks.forEach(([cx, cz]) => this.availableChunks.add(chunkKey(cx, cz)));
-    this.manifestReady = true;
+  /** Se llama con las calles/agua de cada chunk recién cargado (lo usa el minimapa). */
+  setOnChunkData(handler: ChunkDataHandler): void {
+    this.onChunkData = handler;
   }
 
   /** Carga los chunks cercanos al jugador y descarga los que quedaron lejos. */
   update(playerX: number, playerZ: number): void {
-    if (!this.manifestReady) {
-      return;
-    }
-
     const centerCx = Math.floor(playerX / CHUNK_CONFIG.sizeMeters);
     const centerCz = Math.floor(playerZ / CHUNK_CONFIG.sizeMeters);
     const loadRadius = CHUNK_CONFIG.loadRadiusChunks;
     const keepRadius = loadRadius + CHUNK_CONFIG.unloadMarginChunks;
+    const now = performance.now();
 
     for (let dz = -loadRadius; dz <= loadRadius; dz++) {
       for (let dx = -loadRadius; dx <= loadRadius; dx++) {
         const cx = centerCx + dx;
         const cz = centerCz + dz;
         const key = chunkKey(cx, cz);
-        if (!this.availableChunks.has(key) || this.loaded.has(key) || this.pending.has(key)) {
+        if (this.loaded.has(key) || this.pending.has(key)) {
+          continue;
+        }
+        const retryAt = this.retryAfter.get(key);
+        if (retryAt !== undefined && now < retryAt) {
           continue;
         }
         this.loadChunk(cx, cz, key);
@@ -87,7 +85,7 @@ export class ChunkManager {
   private async loadChunk(cx: number, cz: number, key: string): Promise<void> {
     this.pending.add(key);
     try {
-      const data = await loadWorldData(CHUNK_CONFIG.chunkUrl(cx, cz));
+      const data = await fetchChunkData(cx, cz);
 
       const group = new THREE.Group();
       group.name = `Chunk_${key}`;
@@ -96,8 +94,11 @@ export class ChunkManager {
 
       this.group.add(group);
       this.loaded.set(key, { group, aabbs: [] });
+      this.retryAfter.delete(key);
+      this.onChunkData?.(data.roads, data.water);
     } catch (error) {
       console.error(`No se pudo cargar el chunk ${key}:`, error);
+      this.retryAfter.set(key, performance.now() + CHUNK_CONFIG.retryDelayMs);
     } finally {
       this.pending.delete(key);
     }
@@ -116,10 +117,34 @@ export class ChunkManager {
     this.loaded.delete(key);
   }
 
-  /** AABB de los edificios de los chunks cargados, para resolver colisiones. */
+  /** Por ahora siempre vacío (los edificios ya no se renderizan, ver historial). */
   getLoadedBuildingAABBs(): AABB[] {
     const all: AABB[] = [];
-    this.loaded.forEach((chunk) => all.push(...chunk.aabbs));
+    for (const chunk of this.loaded.values()) {
+      all.push(...chunk.aabbs);
+    }
     return all;
   }
+}
+
+/** Pide al servidor las calles y el agua reales (OpenStreetMap) del área de un chunk. */
+async function fetchChunkData(cx: number, cz: number): Promise<WorldData> {
+  const size = CHUNK_CONFIG.sizeMeters;
+  const north = unprojectToLatLon(0, cz * size).lat;
+  const south = unprojectToLatLon(0, (cz + 1) * size).lat;
+  const west = unprojectToLatLon(cx * size, 0).lon;
+  const east = unprojectToLatLon((cx + 1) * size, 0).lon;
+
+  const url = new URL(CHUNK_CONFIG.areaPath, getApiBaseUrl());
+  url.searchParams.set("south", String(south));
+  url.searchParams.set("north", String(north));
+  url.searchParams.set("west", String(west));
+  url.searchParams.set("east", String(east));
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`No se pudo cargar el área del mapa (${response.status})`);
+  }
+  const collection = await response.json();
+  return parseWorldData(collection);
 }

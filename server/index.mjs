@@ -13,14 +13,27 @@
 // usuarios ni permisos que proteger).
 import { WebSocketServer } from "ws";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { handleOsmAreaRequest } from "./osmProxy.mjs";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_FILE = path.join(__dirname, "world-data.json");
 
-const wss = new WebSocketServer({ port: PORT, host: "0.0.0.0" });
+const httpServer = http.createServer((req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host ?? "localhost"}`);
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  if (req.method === "GET" && url.pathname === "/osm/area") {
+    handleOsmAreaRequest(url, res);
+    return;
+  }
+  res.writeHead(404, { "Content-Type": "text/plain" });
+  res.end("Not found");
+});
+
+const wss = new WebSocketServer({ server: httpServer });
 
 /** @type {Map<number, {x:number, z:number, yaw:number, name:string}>} */
 const players = new Map();
@@ -184,5 +197,8 @@ wss.on("connection", (ws) => {
   });
 });
 
-console.log(`Servidor multijugador escuchando en ws://0.0.0.0:${PORT}`);
-console.log("Otros equipos en la misma red se conectan usando tu IP local y este puerto.");
+httpServer.listen(PORT, "0.0.0.0", () => {
+  console.log(`Servidor multijugador escuchando en ws://0.0.0.0:${PORT}`);
+  console.log("Otros equipos en la misma red se conectan usando tu IP local y este puerto.");
+  console.log(`Mapa real (OpenStreetMap) en vivo: http://0.0.0.0:${PORT}/osm/area`);
+});

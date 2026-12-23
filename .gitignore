@@ -3,3 +3,4 @@ dist/
 tsconfig.tsbuildinfo
 .DS_Store
 server/world-data.json
+server/osm-cache/

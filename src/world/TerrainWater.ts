@@ -1,12 +1,16 @@
 // src/world/TerrainWater.ts
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { MAP_HALF_EXTENT_M, WATER_CONFIG } from "../core/config";
+import { WATER_CONFIG } from "../core/config";
 import type { WaterFeature } from "../geo/types";
 
-/** Plano de suelo único para todo el mundo jugable (se crea una sola vez). */
+/**
+ * Plano de "suelo" de respaldo bajo las calles (se crea una sola vez). El
+ * mundo ya no tiene límite fijo, así que este plano sigue al jugador (ver
+ * `WorldManager.update`) en vez de quedarse fijo en un punto.
+ */
 export function buildGroundPlane(): THREE.Mesh {
-  const size = MAP_HALF_EXTENT_M * 2;
+  const size = WATER_CONFIG.groundPlaneSizeM;
   const geometry = new THREE.PlaneGeometry(size, size);
   geometry.rotateX(-Math.PI / 2);
 

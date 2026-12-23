@@ -3,13 +3,12 @@ import { CombatManager } from "../entities/CombatManager";
 import { CAMERA_MODE_LABELS, CAMERA_MODE_ORDER, FollowCamera } from "../entities/FollowCamera";
 import { MultiplayerManager } from "../entities/MultiplayerManager";
 import { PlayerController } from "../entities/PlayerController";
-import { loadWorldData } from "../geo/OsmLoader";
 import { NetworkClient } from "../network/NetworkClient";
 import { Hud } from "../ui/Hud";
 import { MiniMap } from "../ui/MiniMap";
 import { BuildManager } from "../world/BuildManager";
 import { WorldManager } from "../world/WorldManager";
-import { CAMERA_CONFIG, NETWORK_CONFIG, OVERVIEW_DATA_URL, PLAYER_CONFIG } from "./config";
+import { CAMERA_CONFIG, NETWORK_CONFIG, PLAYER_CONFIG } from "./config";
 import { Engine } from "./Engine";
 import { InputManager } from "./InputManager";
 import { MouseOrbitInput } from "./MouseOrbitInput";
@@ -29,7 +28,6 @@ export class Game {
 
   async start(playerName: string): Promise<void> {
     const world = new WorldManager();
-    await world.init();
     this.engine.scene.add(world.group);
 
     const mouseOrbit = new MouseOrbitInput(
@@ -119,11 +117,7 @@ export class Game {
       player.teleportTo(x, z);
       camera.snapTo(player.mesh, mouseOrbit.angles);
     });
-    loadWorldData(OVERVIEW_DATA_URL)
-      .then((overview) => minimap.setFullMapData(overview.roads, overview.water))
-      .catch((error: unknown) => {
-        console.error("No se pudo cargar el mapa completo para el minimapa:", error);
-      });
+    world.setOnChunkData((roads, water) => minimap.addChunkData(roads, water));
 
     let stateSendTimer = 0;
 

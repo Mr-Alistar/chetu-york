@@ -16,3 +16,10 @@ export function projectLatLon(lat: number, lon: number): LocalPoint {
   const z = (MAP_ORIGIN.lat - lat) * METERS_PER_DEGREE_LAT;
   return { x, z };
 }
+
+/** Inversa de `projectLatLon`: de metros locales de vuelta a lat/lon (grados). */
+export function unprojectToLatLon(x: number, z: number): { lat: number; lon: number } {
+  const lon = x / METERS_PER_DEGREE_LON + MAP_ORIGIN.lon;
+  const lat = MAP_ORIGIN.lat - z / METERS_PER_DEGREE_LAT;
+  return { lat, lon };
+}

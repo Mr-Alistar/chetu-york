@@ -102,6 +102,8 @@ export class MiniMap {
   private readonly backdrop: HTMLDivElement;
   private readonly onTeleport: TeleportHandler;
 
+  private readonly roadsById = new Map<string, IndexedRoad>();
+  private readonly waterById = new Map<string, IndexedArea>();
   private roadsGrid = new SpatialGrid<IndexedRoad>(GRID_CELL_METERS, []);
   private waterGrid = new SpatialGrid<IndexedArea>(GRID_CELL_METERS, []);
 
@@ -150,16 +152,32 @@ export class MiniMap {
     window.addEventListener("mouseup", this.handleMouseUp);
   }
 
-  /** Carga (una sola vez) el mapa completo que usará el minimapa. */
-  setFullMapData(roads: RoadFeature[], water: WaterFeature[]): void {
-    this.roadsGrid = new SpatialGrid(
-      GRID_CELL_METERS,
-      roads.map((feature) => ({ feature, bounds: boundsOf(feature.points) })),
-    );
-    this.waterGrid = new SpatialGrid(
-      GRID_CELL_METERS,
-      water.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) })),
-    );
+  /**
+   * Agrega al mapa ya explorado las calles/agua de un chunk recién cargado
+   * (el mundo ya no se pre-genera completo: el minimapa va completándose
+   * con lo que el mundo 3D va cargando, y no olvida lo ya visto aunque esa
+   * zona se descargue del mundo 3D por quedar lejos).
+   */
+  addChunkData(roads: RoadFeature[], water: WaterFeature[]): void {
+    let changed = false;
+    roads.forEach((feature) => {
+      if (!this.roadsById.has(feature.id)) {
+        this.roadsById.set(feature.id, { feature, bounds: boundsOf(feature.points) });
+        changed = true;
+      }
+    });
+    water.forEach((feature) => {
+      if (!this.waterById.has(feature.id)) {
+        this.waterById.set(feature.id, { feature, bounds: boundsOf(feature.footprint) });
+        changed = true;
+      }
+    });
+    if (!changed) {
+      return;
+    }
+    this.roadsGrid = new SpatialGrid(GRID_CELL_METERS, Array.from(this.roadsById.values()));
+    this.waterGrid = new SpatialGrid(GRID_CELL_METERS, Array.from(this.waterById.values()));
+    this.needsRedraw = true;
   }
 
   update(
