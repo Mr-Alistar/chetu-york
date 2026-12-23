@@ -120,7 +120,7 @@ export class Game {
       camera.snapTo(player.mesh, mouseOrbit.angles);
     });
     loadWorldData(OVERVIEW_DATA_URL)
-      .then((overview) => minimap.setFullMapData(overview.roads, overview.buildings, overview.water))
+      .then((overview) => minimap.setFullMapData(overview.roads, overview.water))
       .catch((error: unknown) => {
         console.error("No se pudo cargar el mapa completo para el minimapa:", error);
       });

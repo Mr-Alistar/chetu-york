@@ -1,6 +1,6 @@
 // src/ui/MiniMap.ts
 import { MINIMAP_CONFIG } from "../core/config";
-import type { BuildingFeature, LocalPoint, RoadFeature, WaterFeature } from "../geo/types";
+import type { LocalPoint, RoadFeature, WaterFeature } from "../geo/types";
 import type { MinimapBlock } from "../world/BuildManager";
 
 interface Bounds {
@@ -15,7 +15,7 @@ interface IndexedRoad {
   bounds: Bounds;
 }
 interface IndexedArea {
-  feature: BuildingFeature | WaterFeature;
+  feature: WaterFeature;
   bounds: Bounds;
 }
 
@@ -103,7 +103,6 @@ export class MiniMap {
   private readonly onTeleport: TeleportHandler;
 
   private roadsGrid = new SpatialGrid<IndexedRoad>(GRID_CELL_METERS, []);
-  private buildingsGrid = new SpatialGrid<IndexedArea>(GRID_CELL_METERS, []);
   private waterGrid = new SpatialGrid<IndexedArea>(GRID_CELL_METERS, []);
 
   private expanded = false;
@@ -152,14 +151,10 @@ export class MiniMap {
   }
 
   /** Carga (una sola vez) el mapa completo que usará el minimapa. */
-  setFullMapData(roads: RoadFeature[], buildings: BuildingFeature[], water: WaterFeature[]): void {
+  setFullMapData(roads: RoadFeature[], water: WaterFeature[]): void {
     this.roadsGrid = new SpatialGrid(
       GRID_CELL_METERS,
       roads.map((feature) => ({ feature, bounds: boundsOf(feature.points) })),
-    );
-    this.buildingsGrid = new SpatialGrid(
-      GRID_CELL_METERS,
-      buildings.map((feature) => ({ feature, bounds: boundsOf(feature.footprint) })),
     );
     this.waterGrid = new SpatialGrid(
       GRID_CELL_METERS,
@@ -192,7 +187,6 @@ export class MiniMap {
 
     const view = this.viewBounds();
     const visibleRoads = this.roadsGrid.query(view).filter((entry) => intersects(entry.bounds, view));
-    const visibleBuildings = this.buildingsGrid.query(view).filter((entry) => intersects(entry.bounds, view));
     const visibleWater = this.waterGrid.query(view).filter((entry) => intersects(entry.bounds, view));
 
     // Todo el agua en un solo relleno: el agua real viene de celdas de una
@@ -210,10 +204,6 @@ export class MiniMap {
       const color =
         feature.roadKind === "avenue" ? MINIMAP_CONFIG.avenueColor : MINIMAP_CONFIG.roadColor;
       this.drawLine(feature.points, color, feature.roadKind === "avenue" ? 3 : 1.6);
-    });
-
-    visibleBuildings.forEach(({ feature }) => {
-      this.drawPolygon(feature.footprint, MINIMAP_CONFIG.buildingColor, MINIMAP_CONFIG.buildingStrokeColor);
     });
 
     if (this.expanded && this.zoomRangeMeters <= MINIMAP_CONFIG.labelMaxRangeMeters) {
@@ -283,23 +273,6 @@ export class MiniMap {
     const x = this.centerX + (canvasX - size / 2) / scale;
     const z = this.centerZ + (canvasY - size / 2) / scale;
     return { x, z };
-  }
-
-  private drawPolygon(points: LocalPoint[], color: string, strokeColor?: string): void {
-    if (points.length < 3) {
-      return;
-    }
-
-    const ctx = this.context;
-    ctx.beginPath();
-    this.addPolygonToPath(points);
-    ctx.fillStyle = color;
-    ctx.fill();
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
   }
 
   /** Agrega un polígono a la trayectoria actual (sin `beginPath`/`fill`), para fusionar varios en un solo relleno. */

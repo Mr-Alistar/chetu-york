@@ -3,7 +3,6 @@ import * as THREE from "three";
 import { CHUNK_CONFIG } from "../core/config";
 import { loadWorldData } from "../geo/OsmLoader";
 import type { AABB } from "../geo/types";
-import { buildBuildings } from "./BuildingBuilder";
 import { buildRoads } from "./RoadBuilder";
 import { buildWaterMeshes } from "./TerrainWater";
 
@@ -94,11 +93,9 @@ export class ChunkManager {
       group.name = `Chunk_${key}`;
       group.add(buildWaterMeshes(data.water));
       group.add(buildRoads(data.roads));
-      const { group: buildingsGroup, aabbs } = buildBuildings(data.buildings);
-      group.add(buildingsGroup);
 
       this.group.add(group);
-      this.loaded.set(key, { group, aabbs });
+      this.loaded.set(key, { group, aabbs: [] });
     } catch (error) {
       console.error(`No se pudo cargar el chunk ${key}:`, error);
     } finally {
