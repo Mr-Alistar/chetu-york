@@ -492,10 +492,10 @@ export class BuildManager {
         return { point: this.snapToBlock(target, normal), inRange: true };
       }
 
-      // Algunas vías reales quedan con el devanado invertido (ver
-      // RoadBuilder.ts) y su normal geométrica apunta hacia abajo; forzar
-      // que la normal de colocación siempre mire "hacia arriba" evita que
-      // el bloque se hunda bajo el suelo al construir sobre una de ellas.
+      // Por si acaso la normal del impacto mirara "hacia abajo" (no
+      // debería pasar con los planos planos del suelo, pero es una red de
+      // seguridad barata): forzarla hacia arriba evita que el bloque se
+      // hunda bajo el suelo al construir.
       if (normal.y < 0) {
         normal.negate();
       }

@@ -1,14 +1,13 @@
 # Chetumal 3D
 
 Base modular de un juego 3D en navegador ambientado en Chetumal, Quintana
-Roo, construida con Vite + TypeScript + Three.js en estilo low-poly. El mapa
-son las calles y el agua **reales** de OpenStreetMap (vía Overpass; Google
-Maps no ofrece una exportación abierta de datos vectoriales, con atribución
-ODbL visible en el HUD), cargadas en **chunks** de 300 x 300 m según el
-jugador camina: el mundo no tiene límite fijo, y el servidor le pide el
-mapa a Overpass **en vivo** (con caché en disco) para cualquier parte del
-mundo, no solo Chetumal — ver "De dónde salen los datos del mapa" más abajo
-para los detalles y limitaciones de esto.
+Roo, construida con Vite + TypeScript + Three.js en estilo low-poly. El
+suelo es el mapa **real** de OpenStreetMap (atribución ODbL visible en el
+HUD), texturizado con teselas ya renderizadas (igual que Google Maps),
+cargado en **chunks** de 300 x 300 m según el jugador camina: el mundo no
+tiene límite fijo, y cada chunk se arma con teselas reales para cualquier
+parte del mundo, no solo Chetumal — ver "De dónde sale el mapa" más abajo
+para los detalles.
 
 ## Requisitos
 
@@ -145,90 +144,77 @@ El servidor (`server/index.mjs`) ya respeta la variable `PORT` que le dé
 el hosting (`process.env.PORT ?? 8787`), así que normalmente no hace
 falta tocarle nada a él.
 
-## De dónde salen los datos del mapa y cómo se cargan por chunks
+## De dónde sale el mapa: teselas reales, no datos vectoriales
 
-El mapa real (solo calles y agua; los edificios ya no se renderizan, por
-rendimiento) **ya no está pre-generado**: el mundo no tiene límite fijo, se
-puede caminar a cualquier parte, y el servidor (`server/index.mjs` +
-`server/osmProxy.mjs`) le pide los datos a la [Overpass
-API](https://overpass-api.de/) (OpenStreetMap) **en vivo**, por chunk de
-300 x 300 m, según hacia dónde camine cada jugador:
+Versiones anteriores de este proyecto le pedían a la [Overpass
+API](https://overpass-api.de/) (el motor de consultas de OpenStreetMap)
+las calles y el agua de cada chunk como datos vectoriales, para dibujarlos
+a mano como mallas 3D. Esa API es para uso humano/de navegador ocasional,
+no para las consultas sostenidas y repetidas que pide un juego — por más
+que se agregaran espejos, colas, reintentos y caché, sufría cortes,
+saturación y, en zonas densas nunca visitadas, demoras de minutos. Se
+abandonó por completo.
 
-- `src/world/ChunkManager.ts` calcula, cada cuadro, en qué chunk está el
-  jugador y pide al servidor (`GET /osm/area?south=&north=&west=&east=`,
-  ver `src/network/apiBase.ts`) el área de los chunks dentro de un radio
-  configurable (`CHUNK_CONFIG.loadRadiusChunks`), liberando (dispose) los
-  que quedaron lejos.
-- El servidor parte el mundo en una rejilla fija de grados (`GRID_DEG` en
-  `osmProxy.mjs`) y **cachea en disco** (`server/osm-cache/`, no se sube al
-  repo) cada celda la primera vez que se pide, para no volver a golpear a
-  Overpass después; los pedidos a Overpass van en cola (uno a la vez, con
-  reintentos) para no parecer un abuso.
-- **Varios espejos de Overpass** (`OVERPASS_URLS` en `osmProxy.mjs`:
-  overpass-api.de, kumi.systems, openstreetmap.fr, private.coffee): cada
-  reintento de una celda rota al siguiente espejo en vez de insistir en el
-  mismo. El principal (overpass-api.de) es el que más se satura fuera de
-  Chetumal; los demás, operados por otra gente, suelen responder aunque el
-  principal esté dando 502. Cada espejo tiene su **propia cola** (en vez de
-  una sola cola global para los cuatro): así, si de golpe hacen falta
-  muchas celdas a la vez (p. ej. al teletransportarse a una zona nueva
-  lejos de Chetumal, como una ciudad grande), hasta 4 se atienden en
-  paralelo (una por espejo) en vez de formar una sola fila donde cada una
-  podía tardar varios minutos en llegarle su turno.
-- **Chetumal viene pre-cargado**: al arrancar, si la caché está vacía, el
-  servidor la siembra de una vez con `public/data/chetumal/overview.geojson`
-  (el dataset que ya se había generado antes a mano), así que el área que
-  de verdad se juega hoy no depende de que Overpass responda rápido.
+Ahora **tanto el mundo 3D como el minimapa** usan lo mismo: teselas de
+mapa ya renderizadas (estilo Google Maps), del propio
+[OpenStreetMap](https://www.openstreetmap.org/) (`tile.openstreetmap.org`,
+gratis, sin API key, con la proyección de Mercator estándar que usan todos
+esos servicios, ver `src/geo/webMercator.ts`). Una tesela ya es la
+imagen final (calles, agua, nombres, todo); no hace falta pedirle nada a
+Overpass ni mantener una caché propia en el servidor, porque las teselas
+ya existen, pre-renderizadas, para todo el planeta:
 
-> **Limitación conocida**: el endpoint público de Overpass está pensado
-> para uso humano/de navegador, no para pedidos automáticos sostenidos — su
-> propia página de error lo dice ("for automated or high-volume use, run a
-> local Overpass API instance"). Rotar entre varios espejos (arriba) baja
-> mucho las fallas fuera de Chetumal, pero no las elimina: si **todos** los
-> espejos están saturados a la vez, ese chunk queda sin calles hasta que un
-> reintento tenga éxito (el juego no se rompe, sigue funcionando con lo ya
-> cargado). Para un uso serio y confiable en todo el mundo, lo correcto a
-> futuro es correr un Overpass propio (self-hosted) en vez de depender de
-> los públicos.
->
-> Además, la proyección lat/lon → metros (`src/geo/projection.ts`) sigue
+- **Minimapa** (`src/ui/MiniMap.ts`): dibuja las teselas que caen dentro
+  de la vista actual directo en el canvas 2D. Por eso se ve el mapa real
+  completo a cualquier zoom, incluso a escala de país. Un clic en el
+  minimapa expandido convierte el pixel en lat/lon real (inversa de la
+  proyección Mercator) y de ahí a metros locales (`src/geo/projection.ts`,
+  la misma proyección que usa el resto del juego) para teletransportar al
+  jugador ahí.
+- **Mundo 3D** (`src/world/ChunkTexture.ts` + `ChunkManager.ts`): cada
+  chunk de 300 x 300 m compone en un canvas las teselas que lo cubren (1 a
+  4, según el zoom) y las usa como textura de un plano: el "suelo" de cada
+  chunk es, literalmente, el mapa real visto desde arriba. El plano lleva
+  filtrado anisotrópico (`texture.anisotropy`) para que no se vea borroso
+  al mirarlo en ángulo rasante (como mirar una calle hacia el horizonte,
+  en vez de desde arriba), y siempre se elige una tesela de más detalle
+  del necesario para achicarla (nunca una de menos detalle para
+  agrandarla, que se ve borroso).
+
+Esto ya no depende de Overpass para nada visual: cargar una zona nueva, en
+cualquier parte del mundo, es tan rápido y confiable como ya lo era el
+minimapa. El servidor (`server/index.mjs`) quedó solo como relay de
+WebSocket para el multijugador LAN, sin ninguna ruta HTTP de mapa.
+
+> **Limitaciones conocidas**: (1) el tile server público de OpenStreetMap
+> tampoco está pensado para tráfico alto y sostenido de una app; para un
+> uso serio y constante, lo correcto a futuro es correr un tile server
+> propio o pagar un proveedor (MapTiler, Mapbox) en vez de depender del
+> público — mismo tipo de límite que Overpass, pero mucho más liviano
+> (una imagen ya lista pesa y cuesta menos que una consulta compleja).
+> (2) Una tesela raster tiene un techo de nitidez real: de cerca, sobre
+> todo mirando casi al ras del suelo, se nota algo de borrosidad que ni el
+> filtrado anisotrópico ni más resolución eliminan del todo — ahí sí hay
+> un techo. Para una nitidez perfecta a cualquier distancia, lo correcto
+> es pasar a **teselas vectoriales** (MVT) de un proveedor con cuenta
+> gratis (MapTiler, por ejemplo) y volver a dibujar las calles como líneas
+> (como antes, pero alimentadas por teselas ya hechas en vez de Overpass
+> en vivo): queda como posible paso futuro, no hecho todavía porque pide
+> una cuenta/clave externa.
+> (3) la proyección lat/lon → metros (`src/geo/projection.ts`) sigue
 > siendo un plano tangente simple centrado en Chetumal: es precisa cerca de
 > ahí, pero a cientos/miles de km de distancia empieza a distorsionarse
-> (calles desalineadas). Arreglarlo del todo (p. ej. reproyectando por
-> región) es trabajo futuro, no parte de este cambio.
-
-### El minimapa: teselas de mapa real, no dibujado a mano
-
-El minimapa (`src/ui/MiniMap.ts`) **no** usa Overpass ni las calles/agua de
-los chunks del mundo 3D: de fondo dibuja teselas de mapa ya renderizadas
-(estilo Google Maps/Mapbox) del propio [OpenStreetMap](https://www.openstreetmap.org/)
-(`tile.openstreetmap.org`, gratis, sin API key), con la proyección de
-Mercator estándar (`src/geo/webMercator.ts`) que usan todos esos servicios.
-Por eso se ve el mapa real completo a cualquier zoom, incluso a escala de
-país o de región, sin tener que pedirle nada a Overpass ni guardar nada en
-caché propia: las teselas ya existen, pre-renderizadas, para todo el
-planeta. Un clic en el minimapa expandido convierte el pixel al lat/lon
-real (inversa de la proyección Mercator) y de ahí a metros locales (la
-misma proyección de `projection.ts` que usa el resto del juego) para
-teletransportar al jugador — el mundo 3D entonces carga esos chunks ahí
-normalmente, por Overpass, como cualquier otro lugar.
-
-> **Limitación conocida**: igual que con Overpass, el tile server público
-> de OpenStreetMap no está pensado para tráfico alto y sostenido de una
-> app; para un uso serio y constante, lo correcto a futuro es correr un
-> tile server propio (o pagar un proveedor) en vez de depender del
-> público.
+> (el punto exacto de teletransporte se desvía un poco). Arreglarlo del
+> todo (p. ej. reproyectando por región) es trabajo futuro.
 
 ## Rendimiento
 
-Con miles de edificios y vías reales, dibujar una malla por cada uno sería
-muy lento. Por eso, al cargar cada chunk (`world/BuildingBuilder.ts`,
-`RoadBuilder.ts`, `TerrainWater.ts`), todas sus geometrías se funden en una
-sola malla por tipo (edificios con color por vértice, avenidas, calles,
-agua), reduciendo cientos de llamadas de dibujo a unas pocas por chunk. La
-sombra del sol también sigue al jugador con un mapa de sombras chico
-(en vez de uno grande y fijo cubriendo todo el mapa), y usa `PCFShadowMap`
-en vez de la variante "soft", más cara.
+Cada chunk es un solo plano con una sola textura (en vez de cientos de
+mallas de calles/edificios individuales), así que dibujar el mundo es
+barato sin importar qué tan real o denso sea el área. La sombra del sol
+también sigue al jugador con un mapa de sombras chico (en vez de uno
+grande y fijo cubriendo todo el mapa), y usa `PCFShadowMap` en vez de la
+variante "soft", más cara.
 
 ## Estructura del proyecto
 
@@ -237,15 +223,14 @@ src/
 ├── main.ts              # Punto de entrada
 ├── styles/main.css       # Estilos del canvas, HUD, minimapa y panel de construcción
 ├── core/                 # Motor, input (teclado/mouse), configuración y orquestador (Game)
-├── geo/                  # Proyección lat/lon → metros y parseo del GeoJSON
-├── world/                # Construcción visual del mundo, chunks, colisiones AABB y BuildManager
+├── geo/                  # Proyección lat/lon → metros y proyección Mercator de las teselas
+├── world/                # Construcción visual del mundo, chunks (textura de mapa real), colisiones y BuildManager
 ├── entities/             # Personaje, cámara de seguimiento y jugadores remotos (LAN)
 ├── network/              # Cliente WebSocket del multijugador
 └── ui/                   # HUD y minimapa
 
 server/
-├── index.mjs             # Servidor WebSocket de relay (posiciones y bloques) para la LAN
-└── osmProxy.mjs          # Proxy + caché en disco del mapa real (OpenStreetMap/Overpass) en vivo
+└── index.mjs             # Servidor WebSocket de relay (posiciones y bloques) para la LAN
 ```
 
 ## Estado actual

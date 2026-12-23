@@ -10,39 +10,37 @@ export const MAP_ORIGIN = {
 };
 
 /**
- * El mundo ya no tiene límite fijo: el mapa real (calles y agua de
- * OpenStreetMap) se pide al servidor en vivo por chunk, según hacia dónde
- * camine el jugador (en cualquier parte del mundo), y se cachea en disco
- * ahí (ver `server/index.mjs`) para no volver a pedirlo después.
+ * Teselas tipo "slippy map" (igual que Google Maps) del propio
+ * OpenStreetMap: gratis, sin API key, con atribución en el HUD. Las usa
+ * tanto el minimapa (`MiniMap.ts`) como el suelo texturizado de cada chunk
+ * del mundo 3D (`ChunkTexture.ts`) — ya no se le pide nada a Overpass para
+ * "dibujar" el mapa, ni el mundo 3D ni el minimapa: las teselas ya existen,
+ * pre-renderizadas, para todo el planeta. Igual que se documentó antes con
+ * Overpass: la política de uso de este tile server pide no hacer de esto
+ * un servicio de alto tráfico sin avisar — para un uso serio y constante,
+ * lo correcto a futuro es correr un tile server propio.
+ */
+export const TILE_CONFIG = {
+  urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  minZoom: 0,
+  maxZoom: 19,
+};
+
+/**
+ * El mundo ya no tiene límite fijo: cada chunk de 300 x 300 m se texturiza
+ * con teselas reales (ver `TILE_CONFIG`) según hacia dónde camine el
+ * jugador, en cualquier parte del mundo.
  */
 export const CHUNK_CONFIG = {
-  /** Ruta (en el servidor del WebSocket, ver `NETWORK_CONFIG`) para pedir el área de un chunk. */
-  areaPath: "/osm/area",
   sizeMeters: 300,
   /** Radio (en chunks) alrededor del jugador que se mantiene cargado. */
   loadRadiusChunks: 2,
   /** Chunks extra de margen antes de descargar, para evitar parpadeo en el borde. */
   unloadMarginChunks: 1,
-  /** Si un chunk falla al pedirse (sin red, servidor caído, etc.), cuánto esperar antes de reintentar. */
+  /** Si un chunk falla al texturizarse (sin red, etc.), cuánto esperar antes de reintentar. */
   retryDelayMs: 5000,
-  /**
-   * Como máximo, cuántos chunks van juntos en un solo pedido combinado
-   * (ver `ChunkManager.loadChunkBatch`): agrupar de más (p. ej. los 16 del
-   * anillo más externo, todos juntos) hace que el pedido entero espere al
-   * chunk más lento de los 16 para resolver cualquiera de ellos. Con lotes
-   * más chicos, uno lento no bloquea a los demás del mismo anillo.
-   */
-  maxBatchSize: 6,
-  /**
-   * Tope (ms) de espera por un lote de chunks: si el servidor tarda más que
-   * esto (zona nueva muy lejos, Overpass lento), se corta y se reintenta
-   * más tarde en vez de dejar la conexión del navegador ocupada sin fin
-   * (el navegador solo permite unas pocas conexiones a la vez al mismo
-   * servidor). El servidor puede seguir trabajándolo igual mientras tanto,
-   * así que el reintento suele encontrar ya cacheado parte de lo que
-   * faltaba.
-   */
-  fetchTimeoutMs: 45_000,
+  /** Resolución (px) de la textura compuesta de cada chunk. */
+  texturePx: 1024,
 };
 
 export const PLAYER_CONFIG = {
@@ -85,15 +83,7 @@ export const BUILDING_CONFIG = {
   colors: [0xe7d9c9, 0xdcd0e0, 0xd8e3dc, 0xe3d3d3, 0xdde3ea],
 };
 
-export const ROAD_CONFIG = {
-  streetWidthM: 7,
-  avenueWidthM: 12,
-  streetColor: 0x4a4a4a,
-  avenueColor: 0x3c3c3c,
-};
-
 export const WATER_CONFIG = {
-  color: 0x3fb6c9,
   groundColor: 0xe9e4d8,
   /** Lado (metros) del plano de "suelo" de respaldo bajo las calles; sigue al jugador (ver `WorldManager`). */
   groundPlaneSizeM: 2400,
@@ -108,9 +98,7 @@ export const COLLISION_CONFIG = {
  * puede expandir (clic) a una vista grande al centro de la pantalla, que
  * además se puede arrastrar con el mouse y hacer zoom (rueda) hasta escala
  * de país. El fondo son teselas de mapa ya renderizadas (ver
- * `tileUrlTemplate`), no calles dibujadas a mano: así se ve el mundo
- * completo (y a cualquier zoom) sin tener que pedirle a Overpass el área
- * entera que se esté mirando.
+ * `TILE_CONFIG`), no calles dibujadas a mano.
  */
 export const MINIMAP_CONFIG = {
   sizePx: 180,
@@ -125,18 +113,6 @@ export const MINIMAP_CONFIG = {
   maxRangeMeters: 1_500_000,
   /** Cuánto cambia el rango por cada "tick" de la rueda del mouse. */
   zoomStep: 1.15,
-  /**
-   * Teselas tipo "slippy map" (igual que Google Maps) del propio
-   * OpenStreetMap: gratis, sin API key, con la misma atribución que ya se
-   * muestra en el HUD. (CARTO, otra opción gratis habitual, dejó de servir
-   * sus teselas sin cuenta/API key). Igual que con Overpass: su política de
-   * uso pide no hacer de esto un servicio de alto tráfico sin avisar — para
-   * un uso serio y constante, lo correcto a futuro es correr un tile server
-   * propio en vez de depender del público.
-   */
-  tileUrlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-  minTileZoom: 0,
-  maxTileZoom: 19,
   backgroundColor: "#e8e2d4",
   playerColor: "#ff6f4a",
   borderColor: "rgba(27, 43, 52, 0.35)",

@@ -1,20 +1,11 @@
 // src/world/ChunkManager.ts
 import * as THREE from "three";
 import { CHUNK_CONFIG } from "../core/config";
-import type { AABB, LocalPoint } from "../geo/types";
-import { fetchAreaData } from "../network/fetchArea";
-import { buildRoads } from "./RoadBuilder";
-import { buildWaterMeshes } from "./TerrainWater";
+import type { AABB } from "../geo/types";
+import { buildChunkCanvas } from "./ChunkTexture";
 
 interface LoadedChunk {
-  group: THREE.Group;
-  aabbs: AABB[];
-}
-
-interface ChunkRef {
-  cx: number;
-  cz: number;
-  key: string;
+  mesh: THREE.Mesh;
 }
 
 function chunkKey(cx: number, cz: number): string {
@@ -27,11 +18,10 @@ function parseChunkKey(key: string): [number, number] {
 }
 
 /**
- * Carga y descarga chunks dinámicos del mapa real (calles y agua de
- * OpenStreetMap) alrededor del jugador, pidiéndolos en vivo al servidor
- * (ver `server/index.mjs`, que a su vez los cachea en disco): el mundo se
- * "amplía" conforme camina, en cualquier parte, sin depender de datos
- * pre-generados de antemano.
+ * Carga y descarga chunks dinámicos del mundo alrededor del jugador: cada
+ * uno es un plano texturizado con el mapa real (ver `ChunkTexture.ts`), que
+ * se pide y se arma en vivo según hacia dónde camine (en cualquier parte
+ * del mundo), sin depender de datos pre-generados de antemano.
  */
 export class ChunkManager {
   readonly group: THREE.Group;
@@ -53,41 +43,31 @@ export class ChunkManager {
     const keepRadius = loadRadius + CHUNK_CONFIG.unloadMarginChunks;
     const now = performance.now();
 
-    // Agrupados por "anillo" (distancia al jugador) en vez de un pedido
-    // HTTP por chunk: el navegador solo deja unas pocas conexiones a la vez
-    // al mismo servidor, así que 25 pedidos de golpe (p. ej. recién
-    // teletransportado a una zona nueva) se atascaban esperando turno. Un
-    // solo pedido combinado por anillo baja eso a unos pocos (ver
-    // `loadChunkBatch`), y el anillo 0 (el chunk donde está parado el
-    // jugador) sigue llegando primero.
-    const ringsByDistance = new Map<number, ChunkRef[]>();
+    // Del chunk donde está parado el jugador hacia afuera (no en orden de
+    // fila/columna): así, si hace falta cargar varios a la vez (p. ej.
+    // recién teletransportado a una zona nueva), lo que rodea de inmediato
+    // al jugador aparece primero.
+    const offsets: Array<[number, number]> = [];
     for (let dz = -loadRadius; dz <= loadRadius; dz++) {
       for (let dx = -loadRadius; dx <= loadRadius; dx++) {
-        const cx = centerCx + dx;
-        const cz = centerCz + dz;
-        const key = chunkKey(cx, cz);
-        if (this.loaded.has(key) || this.pending.has(key)) {
-          continue;
-        }
-        const retryAt = this.retryAfter.get(key);
-        if (retryAt !== undefined && now < retryAt) {
-          continue;
-        }
-        const ring = Math.max(Math.abs(dx), Math.abs(dz));
-        const refs = ringsByDistance.get(ring) ?? [];
-        refs.push({ cx, cz, key });
-        ringsByDistance.set(ring, refs);
+        offsets.push([dx, dz]);
       }
     }
+    offsets.sort(([ax, az], [bx, bz]) => Math.hypot(ax, az) - Math.hypot(bx, bz));
 
-    Array.from(ringsByDistance.keys())
-      .sort((a, b) => a - b)
-      .forEach((ring) => {
-        const refs = ringsByDistance.get(ring);
-        if (refs) {
-          chunkArray(refs, CHUNK_CONFIG.maxBatchSize).forEach((batch) => this.loadChunkBatch(batch));
-        }
-      });
+    for (const [dx, dz] of offsets) {
+      const cx = centerCx + dx;
+      const cz = centerCz + dz;
+      const key = chunkKey(cx, cz);
+      if (this.loaded.has(key) || this.pending.has(key)) {
+        continue;
+      }
+      const retryAt = this.retryAfter.get(key);
+      if (retryAt !== undefined && now < retryAt) {
+        continue;
+      }
+      this.loadChunk(cx, cz, key);
+    }
 
     for (const [key, chunk] of this.loaded) {
       const [cx, cz] = parseChunkKey(key);
@@ -98,89 +78,56 @@ export class ChunkManager {
     }
   }
 
-  /** Pide de una sola vez el área que cubren todos estos chunks, y reparte el resultado entre ellos. */
-  private async loadChunkBatch(refs: ChunkRef[]): Promise<void> {
-    refs.forEach((ref) => this.pending.add(ref.key));
-    const size = CHUNK_CONFIG.sizeMeters;
-    const minCx = Math.min(...refs.map((ref) => ref.cx));
-    const maxCx = Math.max(...refs.map((ref) => ref.cx));
-    const minCz = Math.min(...refs.map((ref) => ref.cz));
-    const maxCz = Math.max(...refs.map((ref) => ref.cz));
-
+  private async loadChunk(cx: number, cz: number, key: string): Promise<void> {
+    this.pending.add(key);
     try {
-      const data = await fetchAreaData({
-        minX: minCx * size,
-        maxX: (maxCx + 1) * size,
-        minZ: minCz * size,
-        maxZ: (maxCz + 1) * size,
-      });
+      const canvas = await buildChunkCanvas(cx, cz);
+      const size = CHUNK_CONFIG.sizeMeters;
 
-      refs.forEach((ref) => {
-        const bounds = {
-          minX: ref.cx * size,
-          maxX: (ref.cx + 1) * size,
-          minZ: ref.cz * size,
-          maxZ: (ref.cz + 1) * size,
-        };
-        const roads = data.roads.filter((road) => road.points.some((point) => within(point, bounds)));
-        const water = data.water.filter((area) => area.footprint.some((point) => within(point, bounds)));
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      // Sin esto, el suelo se ve borroso/estirado en cuanto se lo mira "de
+      // frente" (en ángulo rasante, como mirar una calle hacia el
+      // horizonte) en vez de desde arriba: el filtrado normal no alcanza
+      // ahí, hace falta filtrado anisotrópico. three.js lo topa solo al
+      // máximo que soporte la GPU, así que pedir 16 es seguro en cualquier
+      // equipo.
+      texture.anisotropy = 16;
+      const geometry = new THREE.PlaneGeometry(size, size);
+      geometry.rotateX(-Math.PI / 2);
+      const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 1 });
 
-        const group = new THREE.Group();
-        group.name = `Chunk_${ref.key}`;
-        group.add(buildWaterMeshes(water));
-        group.add(buildRoads(roads));
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = `Chunk_${key}`;
+      mesh.position.set((cx + 0.5) * size, 0, (cz + 0.5) * size);
+      mesh.receiveShadow = true;
 
-        this.group.add(group);
-        this.loaded.set(ref.key, { group, aabbs: [] });
-        this.retryAfter.delete(ref.key);
-      });
+      this.group.add(mesh);
+      this.loaded.set(key, { mesh });
+      this.retryAfter.delete(key);
     } catch (error) {
-      console.error(`No se pudo cargar un lote de ${refs.length} chunk(s):`, error);
-      refs.forEach((ref) => this.retryAfter.set(ref.key, performance.now() + CHUNK_CONFIG.retryDelayMs));
+      console.error(`No se pudo texturizar el chunk ${key}:`, error);
+      this.retryAfter.set(key, performance.now() + CHUNK_CONFIG.retryDelayMs);
     } finally {
-      refs.forEach((ref) => this.pending.delete(ref.key));
+      this.pending.delete(key);
     }
   }
 
   private unloadChunk(key: string, chunk: LoadedChunk): void {
-    this.group.remove(chunk.group);
-    chunk.group.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) {
-        return;
+    this.group.remove(chunk.mesh);
+    chunk.mesh.geometry.dispose();
+    const materials = Array.isArray(chunk.mesh.material) ? chunk.mesh.material : [chunk.mesh.material];
+    materials.forEach((material) => {
+      if (material instanceof THREE.MeshStandardMaterial) {
+        material.map?.dispose();
       }
-      object.geometry.dispose();
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach((material) => material.dispose());
+      material.dispose();
     });
     this.loaded.delete(key);
   }
 
-  /** Por ahora siempre vacío (los edificios ya no se renderizan, ver historial). */
+  /** Siempre vacío: el suelo de un chunk es una textura, no geometría sólida (ver historial). */
   getLoadedBuildingAABBs(): AABB[] {
-    const all: AABB[] = [];
-    for (const chunk of this.loaded.values()) {
-      all.push(...chunk.aabbs);
-    }
-    return all;
+    return [];
   }
-}
-
-interface MeterBounds {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-function within(point: LocalPoint, bounds: MeterBounds): boolean {
-  return point.x >= bounds.minX && point.x <= bounds.maxX && point.z >= bounds.minZ && point.z <= bounds.maxZ;
-}
-
-/** Parte un arreglo en trozos de a lo sumo `size` elementos, en orden. */
-function chunkArray<T>(items: T[], size: number): T[][] {
-  const result: T[][] = [];
-  for (let i = 0; i < items.length; i += size) {
-    result.push(items.slice(i, i + size));
-  }
-  return result;
 }

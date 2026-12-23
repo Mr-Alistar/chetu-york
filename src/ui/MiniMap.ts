@@ -1,5 +1,5 @@
 // src/ui/MiniMap.ts
-import { MINIMAP_CONFIG } from "../core/config";
+import { MINIMAP_CONFIG, TILE_CONFIG } from "../core/config";
 import { projectLatLon, unprojectToLatLon } from "../geo/projection";
 import type { LocalPoint } from "../geo/types";
 import {
@@ -22,7 +22,7 @@ export type TeleportHandler = (x: number, z: number) => void;
 
 /**
  * Minimapa 2D sobre teselas de mapa real (estilo Google Maps/OSM, ver
- * `MINIMAP_CONFIG.tileUrlTemplate`): normalmente en la esquina superior
+ * `TILE_CONFIG.urlTemplate`): normalmente en la esquina superior
  * derecha, siguiendo al jugador (que queda fijo al centro). Un clic lo
  * expande a una vista grande centrada en pantalla, que se puede arrastrar
  * con el mouse y alejar (zoom) hasta ver el mapa a escala de país; un clic
@@ -146,7 +146,7 @@ export class MiniMap {
     const centerLatLon = this.worldPointToLatLon({ x: this.centerX, z: this.centerZ });
     const desiredMetersPerPixel = (this.zoomRangeMeters * 2) / size;
     const idealZoom = idealZoomForMetersPerPixel(centerLatLon.lat, desiredMetersPerPixel);
-    const zoom = Math.round(clamp(idealZoom, MINIMAP_CONFIG.minTileZoom, MINIMAP_CONFIG.maxTileZoom));
+    const zoom = Math.round(clamp(idealZoom, TILE_CONFIG.minZoom, TILE_CONFIG.maxZoom));
     const drawScale = 2 ** (idealZoom - zoom);
     const centerWorldPx = latLonToWorldPixel(centerLatLon.lat, centerLatLon.lon, zoom);
     return { zoom, centerWorldPx, centerLat: centerLatLon.lat, drawScale };
@@ -232,7 +232,7 @@ export class MiniMap {
       return cached;
     }
 
-    const url = MINIMAP_CONFIG.tileUrlTemplate
+    const url = TILE_CONFIG.urlTemplate
       .replace("{z}", String(zoom))
       .replace("{x}", String(x))
       .replace("{y}", String(y));
