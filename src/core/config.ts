@@ -88,7 +88,11 @@ export const COLLISION_CONFIG = {
 /**
  * Minimapa 2D en la esquina superior derecha, centrado en el jugador. Se
  * puede expandir (clic) a una vista grande al centro de la pantalla, que
- * además se puede arrastrar con el mouse para explorar lo ya cargado.
+ * además se puede arrastrar con el mouse y hacer zoom (rueda) hasta escala
+ * de país. El fondo son teselas de mapa ya renderizadas (ver
+ * `tileUrlTemplate`), no calles dibujadas a mano: así se ve el mundo
+ * completo (y a cualquier zoom) sin tener que pedirle a Overpass el área
+ * entera que se esté mirando.
  */
 export const MINIMAP_CONFIG = {
   sizePx: 180,
@@ -99,21 +103,25 @@ export const MINIMAP_CONFIG = {
   expandedRangeMeters: 420,
   /** Límites de zoom (rueda del mouse) para el rango visible, en metros. */
   minRangeMeters: 40,
-  maxRangeMeters: 1500,
+  /** Alejado del todo (~1500 km de lado, ~3000 km de vista): a escala de país. */
+  maxRangeMeters: 1_500_000,
   /** Cuánto cambia el rango por cada "tick" de la rueda del mouse. */
   zoomStep: 1.15,
+  /**
+   * Teselas tipo "slippy map" (igual que Google Maps) del propio
+   * OpenStreetMap: gratis, sin API key, con la misma atribución que ya se
+   * muestra en el HUD. (CARTO, otra opción gratis habitual, dejó de servir
+   * sus teselas sin cuenta/API key). Igual que con Overpass: su política de
+   * uso pide no hacer de esto un servicio de alto tráfico sin avisar — para
+   * un uso serio y constante, lo correcto a futuro es correr un tile server
+   * propio en vez de depender del público.
+   */
+  tileUrlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  minTileZoom: 0,
+  maxTileZoom: 19,
   backgroundColor: "#e8e2d4",
-  waterColor: "#2f8fae",
-  roadColor: "#5b564c",
-  avenueColor: "#332f2a",
-  buildingColor: "#b7a890",
-  buildingStrokeColor: "#8c7c63",
   playerColor: "#ff6f4a",
   borderColor: "rgba(27, 43, 52, 0.35)",
-  labelColor: "#2a2420",
-  labelFont: "11px 'Segoe UI', system-ui, sans-serif",
-  /** Los nombres de calle solo se dibujan con zoom igual o mayor a este (rango menor = más zoom). */
-  labelMaxRangeMeters: 140,
   /** Radio (px) del punto que representa un bloque construido en el minimapa. */
   blockDotRadiusPx: 3,
 };

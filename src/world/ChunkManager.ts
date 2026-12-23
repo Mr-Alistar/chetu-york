@@ -1,10 +1,8 @@
 // src/world/ChunkManager.ts
 import * as THREE from "three";
 import { CHUNK_CONFIG } from "../core/config";
-import { parseWorldData } from "../geo/OsmLoader";
-import { unprojectToLatLon } from "../geo/projection";
-import type { AABB, RoadFeature, WaterFeature, WorldData } from "../geo/types";
-import { getApiBaseUrl } from "../network/apiBase";
+import type { AABB } from "../geo/types";
+import { fetchAreaData } from "../network/fetchArea";
 import { buildRoads } from "./RoadBuilder";
 import { buildWaterMeshes } from "./TerrainWater";
 
@@ -12,8 +10,6 @@ interface LoadedChunk {
   group: THREE.Group;
   aabbs: AABB[];
 }
-
-export type ChunkDataHandler = (roads: RoadFeature[], water: WaterFeature[]) => void;
 
 function chunkKey(cx: number, cz: number): string {
   return `${cx}_${cz}`;
@@ -37,16 +33,10 @@ export class ChunkManager {
   private readonly loaded = new Map<string, LoadedChunk>();
   private readonly pending = new Set<string>();
   private readonly retryAfter = new Map<string, number>();
-  private onChunkData: ChunkDataHandler | null = null;
 
   constructor() {
     this.group = new THREE.Group();
     this.group.name = "Chunks";
-  }
-
-  /** Se llama con las calles/agua de cada chunk recién cargado (lo usa el minimapa). */
-  setOnChunkData(handler: ChunkDataHandler): void {
-    this.onChunkData = handler;
   }
 
   /** Carga los chunks cercanos al jugador y descarga los que quedaron lejos. */
@@ -95,7 +85,6 @@ export class ChunkManager {
       this.group.add(group);
       this.loaded.set(key, { group, aabbs: [] });
       this.retryAfter.delete(key);
-      this.onChunkData?.(data.roads, data.water);
     } catch (error) {
       console.error(`No se pudo cargar el chunk ${key}:`, error);
       this.retryAfter.set(key, performance.now() + CHUNK_CONFIG.retryDelayMs);
@@ -128,23 +117,12 @@ export class ChunkManager {
 }
 
 /** Pide al servidor las calles y el agua reales (OpenStreetMap) del área de un chunk. */
-async function fetchChunkData(cx: number, cz: number): Promise<WorldData> {
+function fetchChunkData(cx: number, cz: number) {
   const size = CHUNK_CONFIG.sizeMeters;
-  const north = unprojectToLatLon(0, cz * size).lat;
-  const south = unprojectToLatLon(0, (cz + 1) * size).lat;
-  const west = unprojectToLatLon(cx * size, 0).lon;
-  const east = unprojectToLatLon((cx + 1) * size, 0).lon;
-
-  const url = new URL(CHUNK_CONFIG.areaPath, getApiBaseUrl());
-  url.searchParams.set("south", String(south));
-  url.searchParams.set("north", String(north));
-  url.searchParams.set("west", String(west));
-  url.searchParams.set("east", String(east));
-
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`No se pudo cargar el área del mapa (${response.status})`);
-  }
-  const collection = await response.json();
-  return parseWorldData(collection);
+  return fetchAreaData({
+    minX: cx * size,
+    maxX: (cx + 1) * size,
+    minZ: cz * size,
+    maxZ: (cz + 1) * size,
+  });
 }

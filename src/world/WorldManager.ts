@@ -1,6 +1,6 @@
 // src/world/WorldManager.ts
 import * as THREE from "three";
-import type { BlockCollider, RoadFeature, WaterFeature } from "../geo/types";
+import type { BlockCollider } from "../geo/types";
 import { ChunkManager } from "./ChunkManager";
 import { buildProps } from "./PropsBuilder";
 import { buildGroundPlane } from "./TerrainWater";
@@ -37,11 +37,6 @@ export class WorldManager {
 
     this.chunks = new ChunkManager();
     this.group.add(this.chunks.group);
-  }
-
-  /** Avisa con las calles/agua de cada chunk recién cargado (lo usa el minimapa para ir completando lo explorado). */
-  setOnChunkData(handler: (roads: RoadFeature[], water: WaterFeature[]) => void): void {
-    this.chunks.setOnChunkData(handler);
   }
 
   /** Carga/descarga chunks alrededor del jugador. Llamar una vez por frame. */

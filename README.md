@@ -37,9 +37,12 @@ piernas) que balancea brazos y piernas al caminar.
   primera persona (desde los ojos) y "segunda persona" (desde el frente,
   mirando al personaje de cara).
 - Clic en el minimapa (esquina superior derecha): lo expande al centro de
-  la pantalla, donde se puede arrastrar para explorar lo ya cargado
-  (rueda del mouse: zoom); clic afuera lo cierra, clic adentro teletransporta
-  al jugador a ese punto.
+  la pantalla, con el mapa real (estilo Google Maps, ver "De dónde salen
+  los datos del mapa" más abajo) de fondo — se puede arrastrar para
+  explorarlo y hacer zoom (rueda del mouse) desde la calle hasta ver varios
+  países; clic afuera lo cierra, clic adentro teletransporta al jugador a
+  ese punto exacto (cargando el mundo 3D ahí, aunque nunca se haya
+  caminado por esa zona).
 - `B`: entra/sale del **modo construcción** (como en Minecraft). Mueve el
   mouse para apuntar a dónde quieres construir (un fantasma translúcido
   muestra dónde caería); con el panel que aparece abajo (o las teclas
@@ -188,6 +191,28 @@ API](https://overpass-api.de/) (OpenStreetMap) **en vivo**, por chunk de
 > ahí, pero a cientos/miles de km de distancia empieza a distorsionarse
 > (calles desalineadas). Arreglarlo del todo (p. ej. reproyectando por
 > región) es trabajo futuro, no parte de este cambio.
+
+### El minimapa: teselas de mapa real, no dibujado a mano
+
+El minimapa (`src/ui/MiniMap.ts`) **no** usa Overpass ni las calles/agua de
+los chunks del mundo 3D: de fondo dibuja teselas de mapa ya renderizadas
+(estilo Google Maps/Mapbox) del propio [OpenStreetMap](https://www.openstreetmap.org/)
+(`tile.openstreetmap.org`, gratis, sin API key), con la proyección de
+Mercator estándar (`src/geo/webMercator.ts`) que usan todos esos servicios.
+Por eso se ve el mapa real completo a cualquier zoom, incluso a escala de
+país o de región, sin tener que pedirle nada a Overpass ni guardar nada en
+caché propia: las teselas ya existen, pre-renderizadas, para todo el
+planeta. Un clic en el minimapa expandido convierte el pixel al lat/lon
+real (inversa de la proyección Mercator) y de ahí a metros locales (la
+misma proyección de `projection.ts` que usa el resto del juego) para
+teletransportar al jugador — el mundo 3D entonces carga esos chunks ahí
+normalmente, por Overpass, como cualquier otro lugar.
+
+> **Limitación conocida**: igual que con Overpass, el tile server público
+> de OpenStreetMap no está pensado para tráfico alto y sostenido de una
+> app; para un uso serio y constante, lo correcto a futuro es correr un
+> tile server propio (o pagar un proveedor) en vez de depender del
+> público.
 
 ## Rendimiento
 

@@ -117,7 +117,6 @@ export class Game {
       player.teleportTo(x, z);
       camera.snapTo(player.mesh, mouseOrbit.angles);
     });
-    world.setOnChunkData((roads, water) => minimap.addChunkData(roads, water));
 
     let stateSendTimer = 0;
 

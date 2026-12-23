@@ -1,100 +1,35 @@
 // src/ui/MiniMap.ts
 import { MINIMAP_CONFIG } from "../core/config";
-import type { LocalPoint, RoadFeature, WaterFeature } from "../geo/types";
+import { projectLatLon, unprojectToLatLon } from "../geo/projection";
+import type { LocalPoint } from "../geo/types";
+import {
+  idealZoomForMetersPerPixel,
+  latLonToWorldPixel,
+  TILE_SIZE,
+  worldPixelToLatLon,
+} from "../geo/webMercator";
 import type { MinimapBlock } from "../world/BuildManager";
-
-interface Bounds {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-interface IndexedRoad {
-  feature: RoadFeature;
-  bounds: Bounds;
-}
-interface IndexedArea {
-  feature: WaterFeature;
-  bounds: Bounds;
-}
-
-/** Metros por celda de la grilla espacial (ver `SpatialGrid`). */
-const GRID_CELL_METERS = 300;
 
 /**
  * El minimapa no necesita redibujarse a 60 cuadros por segundo (nada se ve
- * tan fino); limitar a esto de verdad baja el costo, sobre todo con mucho
- * zoom (más detalle, más formas que rellenar). Se ignora (redibuja al
+ * tan fino); limitar a esto de verdad baja el costo. Se ignora (redibuja al
  * instante) mientras se arrastra, hace zoom o se expande/cierra, para que
  * esas interacciones se sigan viendo fluidas.
  */
 const REDRAW_INTERVAL_MS = 60;
 
-/**
- * Índice espacial simple (grilla uniforme): en vez de recorrer los miles de
- * calles/edificios/polígonos de agua del mapa completo en cada cuadro para
- * ver cuáles entran en la vista, `query` solo mira las celdas que la vista
- * realmente toca. Un elemento puede caer en varias celdas si las cruza; se
- * deduplica al consultar.
- */
-class SpatialGrid<T extends { bounds: Bounds }> {
-  private readonly cells = new Map<string, T[]>();
-
-  constructor(
-    private readonly cellSize: number,
-    items: T[],
-  ) {
-    items.forEach((item) => {
-      this.forEachCell(item.bounds, (key) => {
-        let bucket = this.cells.get(key);
-        if (!bucket) {
-          bucket = [];
-          this.cells.set(key, bucket);
-        }
-        bucket.push(item);
-      });
-    });
-  }
-
-  /** Elementos cuya celda toca `view` (puede incluir algún falso positivo cerca del borde; `intersects` filtra eso después). */
-  query(view: Bounds): T[] {
-    const seen = new Set<T>();
-    const result: T[] = [];
-    this.forEachCell(view, (key) => {
-      this.cells.get(key)?.forEach((item) => {
-        if (!seen.has(item)) {
-          seen.add(item);
-          result.push(item);
-        }
-      });
-    });
-    return result;
-  }
-
-  private forEachCell(bounds: Bounds, visit: (key: string) => void): void {
-    const minCx = Math.floor(bounds.minX / this.cellSize);
-    const maxCx = Math.floor(bounds.maxX / this.cellSize);
-    const minCz = Math.floor(bounds.minZ / this.cellSize);
-    const maxCz = Math.floor(bounds.maxZ / this.cellSize);
-    for (let cx = minCx; cx <= maxCx; cx++) {
-      for (let cz = minCz; cz <= maxCz; cz++) {
-        visit(`${cx}_${cz}`);
-      }
-    }
-  }
-}
-
 export type TeleportHandler = (x: number, z: number) => void;
 
+type TileImageState = HTMLImageElement | "loading" | "error";
+
 /**
- * Minimapa 2D con el mapa real COMPLETO de Chetumal (independiente de qué
- * tan lejos esté cargado el mundo 3D): normalmente en la esquina superior
+ * Minimapa 2D sobre teselas de mapa real (estilo Google Maps/OSM, ver
+ * `MINIMAP_CONFIG.tileUrlTemplate`): normalmente en la esquina superior
  * derecha, siguiendo al jugador (que queda fijo al centro). Un clic lo
  * expande a una vista grande centrada en pantalla, que se puede arrastrar
- * con el mouse para explorar cualquier parte del mapa; un clic (sin
- * arrastrar) ahí teletransporta al jugador a ese punto, y un clic afuera lo
- * cierra.
+ * con el mouse y alejar (zoom) hasta ver el mapa a escala de país; un clic
+ * (sin arrastrar) ahí teletransporta al jugador a ese punto exacto del mapa
+ * real, cargando el mundo 3D ahí (ver `ChunkManager`).
  */
 export class MiniMap {
   private readonly canvas: HTMLCanvasElement;
@@ -102,10 +37,7 @@ export class MiniMap {
   private readonly backdrop: HTMLDivElement;
   private readonly onTeleport: TeleportHandler;
 
-  private readonly roadsById = new Map<string, IndexedRoad>();
-  private readonly waterById = new Map<string, IndexedArea>();
-  private roadsGrid = new SpatialGrid<IndexedRoad>(GRID_CELL_METERS, []);
-  private waterGrid = new SpatialGrid<IndexedArea>(GRID_CELL_METERS, []);
+  private readonly tiles = new Map<string, TileImageState>();
 
   private expanded = false;
   private dragging = false;
@@ -116,7 +48,7 @@ export class MiniMap {
   /** Desplazamiento manual (metros) respecto al jugador, solo en modo expandido. */
   private panX = 0;
   private panZ = 0;
-  /** Rango visible actual (metros), ajustable con la rueda del mouse. */
+  /** Rango visible actual (metros, mitad de lado), ajustable con la rueda del mouse. */
   private zoomRangeMeters = MINIMAP_CONFIG.rangeMeters;
 
   private playerX = 0;
@@ -152,34 +84,6 @@ export class MiniMap {
     window.addEventListener("mouseup", this.handleMouseUp);
   }
 
-  /**
-   * Agrega al mapa ya explorado las calles/agua de un chunk recién cargado
-   * (el mundo ya no se pre-genera completo: el minimapa va completándose
-   * con lo que el mundo 3D va cargando, y no olvida lo ya visto aunque esa
-   * zona se descargue del mundo 3D por quedar lejos).
-   */
-  addChunkData(roads: RoadFeature[], water: WaterFeature[]): void {
-    let changed = false;
-    roads.forEach((feature) => {
-      if (!this.roadsById.has(feature.id)) {
-        this.roadsById.set(feature.id, { feature, bounds: boundsOf(feature.points) });
-        changed = true;
-      }
-    });
-    water.forEach((feature) => {
-      if (!this.waterById.has(feature.id)) {
-        this.waterById.set(feature.id, { feature, bounds: boundsOf(feature.footprint) });
-        changed = true;
-      }
-    });
-    if (!changed) {
-      return;
-    }
-    this.roadsGrid = new SpatialGrid(GRID_CELL_METERS, Array.from(this.roadsById.values()));
-    this.waterGrid = new SpatialGrid(GRID_CELL_METERS, Array.from(this.waterById.values()));
-    this.needsRedraw = true;
-  }
-
   update(
     playerX: number,
     playerZ: number,
@@ -198,62 +102,26 @@ export class MiniMap {
 
     const ctx = this.context;
     const size = this.canvas.width;
+    const geometry = this.tileGeometry();
 
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = MINIMAP_CONFIG.backgroundColor;
     ctx.fillRect(0, 0, size, size);
-
-    const view = this.viewBounds();
-    const visibleRoads = this.roadsGrid.query(view).filter((entry) => intersects(entry.bounds, view));
-    const visibleWater = this.waterGrid.query(view).filter((entry) => intersects(entry.bounds, view));
-
-    // Todo el agua en un solo relleno: el agua real viene de celdas de una
-    // grilla fina pegadas unas a otras (ver README), y rellenar cada una por
-    // separado deja costuras/rayas visibles entre celdas vecinas al hacer
-    // zoom; un solo trazo con todas fusiona esas celdas sin costuras.
-    if (visibleWater.length > 0) {
-      ctx.beginPath();
-      visibleWater.forEach(({ feature }) => this.addPolygonToPath(feature.footprint));
-      ctx.fillStyle = MINIMAP_CONFIG.waterColor;
-      ctx.fill();
-    }
-
-    visibleRoads.forEach(({ feature }) => {
-      const color =
-        feature.roadKind === "avenue" ? MINIMAP_CONFIG.avenueColor : MINIMAP_CONFIG.roadColor;
-      this.drawLine(feature.points, color, feature.roadKind === "avenue" ? 3 : 1.6);
-    });
-
-    if (this.expanded && this.zoomRangeMeters <= MINIMAP_CONFIG.labelMaxRangeMeters) {
-      const labeledNames = new Set<string>();
-      visibleRoads.forEach(({ feature }) => {
-        if (feature.name && !labeledNames.has(feature.name)) {
-          this.drawRoadLabel(feature);
-          labeledNames.add(feature.name);
-        }
-      });
-    }
+    this.drawTiles(geometry);
 
     builtBlocks.forEach((block) => {
-      if (
-        block.x >= view.minX &&
-        block.x <= view.maxX &&
-        block.z >= view.minZ &&
-        block.z <= view.maxZ
-      ) {
-        this.drawBlockDot(block);
+      const [x, y] = this.worldToCanvasPoint(geometry, { x: block.x, z: block.z });
+      if (x < -20 || x > size + 20 || y < -20 || y > size + 20) {
+        return;
       }
+      this.drawBlockDot(x, y, block.color);
     });
 
-    this.drawPlayer(playerFacing);
+    this.drawPlayer(geometry, playerFacing);
 
     ctx.strokeStyle = MINIMAP_CONFIG.borderColor;
     ctx.lineWidth = 2;
     ctx.strokeRect(1, 1, size - 2, size - 2);
-  }
-
-  private get rangeMeters(): number {
-    return this.zoomRangeMeters;
   }
 
   private get centerX(): number {
@@ -264,126 +132,125 @@ export class MiniMap {
     return this.playerZ + this.panZ;
   }
 
-  /** Rectángulo del mundo (metros) actualmente visible, para recortar el dibujo. */
-  private viewBounds(): Bounds {
-    const range = this.rangeMeters;
-    return {
-      minX: this.centerX - range,
-      maxX: this.centerX + range,
-      minZ: this.centerZ - range,
-      maxZ: this.centerZ + range,
-    };
-  }
-
-  /** Convierte un punto del mundo a coordenadas de canvas (el centro de vista queda al medio). */
-  private toCanvasPoint(point: LocalPoint): [number, number] {
+  /**
+   * Geometría de dibujo del cuadro actual: zoom entero de teselas a usar,
+   * el "pixel del mundo" (Mercator) del centro de la vista a ese zoom, y el
+   * factor extra de escala para que el rango visible en metros sea exacto
+   * aunque el zoom de teselas (entero) no lo sea.
+   */
+  private tileGeometry(): {
+    zoom: number;
+    centerWorldPx: { x: number; y: number };
+    centerLat: number;
+    drawScale: number;
+  } {
     const size = this.canvas.width;
-    const scale = size / (this.rangeMeters * 2);
-    const x = size / 2 + (point.x - this.centerX) * scale;
-    const y = size / 2 + (point.z - this.centerZ) * scale;
-    return [x, y];
-  }
-
-  /** Inversa de `toCanvasPoint`: de un pixel del canvas a coordenadas del mundo. */
-  private toWorldPoint(canvasX: number, canvasY: number): LocalPoint {
-    const size = this.canvas.width;
-    const scale = size / (this.rangeMeters * 2);
-    const x = this.centerX + (canvasX - size / 2) / scale;
-    const z = this.centerZ + (canvasY - size / 2) / scale;
-    return { x, z };
-  }
-
-  /** Agrega un polígono a la trayectoria actual (sin `beginPath`/`fill`), para fusionar varios en un solo relleno. */
-  private addPolygonToPath(points: LocalPoint[]): void {
-    if (points.length < 3) {
-      return;
-    }
-    const ctx = this.context;
-    points.forEach((point, index) => {
-      const [x, y] = this.toCanvasPoint(point);
-      if (index === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
-      }
-    });
-    ctx.closePath();
-  }
-
-  private drawLine(points: LocalPoint[], color: string, width: number): void {
-    if (points.length < 2) {
-      return;
-    }
-
-    const ctx = this.context;
-    ctx.beginPath();
-    points.forEach((point, index) => {
-      const [x, y] = this.toCanvasPoint(point);
-      if (index === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
-      }
-    });
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineJoin = "round";
-    ctx.stroke();
+    const centerLatLon = this.worldPointToLatLon({ x: this.centerX, z: this.centerZ });
+    const desiredMetersPerPixel = (this.zoomRangeMeters * 2) / size;
+    const idealZoom = idealZoomForMetersPerPixel(centerLatLon.lat, desiredMetersPerPixel);
+    const zoom = Math.round(clamp(idealZoom, MINIMAP_CONFIG.minTileZoom, MINIMAP_CONFIG.maxTileZoom));
+    const drawScale = 2 ** (idealZoom - zoom);
+    const centerWorldPx = latLonToWorldPixel(centerLatLon.lat, centerLatLon.lon, zoom);
+    return { zoom, centerWorldPx, centerLat: centerLatLon.lat, drawScale };
   }
 
   /**
-   * Dibuja el nombre de una calle (si lo tiene) en el punto medio de su
-   * trazo, girado para seguir la dirección de la calle (horizontal o
-   * vertical según hacia dónde corra), sin quedar nunca "de cabeza".
+   * Un punto del mundo (metros locales) a lat/lon real: la misma
+   * proyección (plano tangente centrado en Chetumal, ver
+   * `src/geo/projection.ts`) que ya usa todo el juego, para que un punto se
+   * vea en el mismo sitio en el minimapa, en el mundo 3D y al
+   * teletransportar.
    */
-  private drawRoadLabel(road: RoadFeature): void {
-    const midIndex = Math.floor(road.points.length / 2);
-    const mid = road.points[midIndex];
-    if (!road.name || !mid) {
-      return;
-    }
+  private worldPointToLatLon(point: LocalPoint): { lat: number; lon: number } {
+    return unprojectToLatLon(point.x, point.z);
+  }
 
-    const [x, y] = this.toCanvasPoint(mid);
+  private worldToCanvasPoint(
+    geometry: ReturnType<MiniMap["tileGeometry"]>,
+    point: LocalPoint,
+  ): [number, number] {
+    const latLon = this.worldPointToLatLon(point);
+    const worldPx = latLonToWorldPixel(latLon.lat, latLon.lon, geometry.zoom);
     const size = this.canvas.width;
-    if (x < 0 || x > size || y < 0 || y > size) {
-      return;
-    }
+    const x = size / 2 + (worldPx.x - geometry.centerWorldPx.x) * geometry.drawScale;
+    const y = size / 2 + (worldPx.y - geometry.centerWorldPx.y) * geometry.drawScale;
+    return [x, y];
+  }
 
-    const prev = road.points[Math.max(0, midIndex - 1)];
-    const next = road.points[Math.min(road.points.length - 1, midIndex + 1)];
-    let angle = 0;
-    if (prev && next) {
-      const [prevX, prevY] = this.toCanvasPoint(prev);
-      const [nextX, nextY] = this.toCanvasPoint(next);
-      angle = Math.atan2(nextY - prevY, nextX - prevX);
-      // Nunca de cabeza: si el ángulo mira "hacia la izquierda", lo invierte.
-      if (angle > Math.PI / 2 || angle < -Math.PI / 2) {
-        angle += Math.PI;
+  /** Inversa de `worldToCanvasPoint`: de un pixel del canvas a coordenadas locales del mundo (metros). */
+  private canvasPointToWorld(canvasX: number, canvasY: number): LocalPoint {
+    const geometry = this.tileGeometry();
+    const size = this.canvas.width;
+    const worldPxX = geometry.centerWorldPx.x + (canvasX - size / 2) / geometry.drawScale;
+    const worldPxY = geometry.centerWorldPx.y + (canvasY - size / 2) / geometry.drawScale;
+    const latLon = worldPixelToLatLon(worldPxX, worldPxY, geometry.zoom);
+    return projectLatLon(latLon.lat, latLon.lon);
+  }
+
+  private drawTiles(geometry: ReturnType<MiniMap["tileGeometry"]>): void {
+    const ctx = this.context;
+    const size = this.canvas.width;
+    const tileSpan = TILE_SIZE * geometry.drawScale;
+    const tilesAcross = 2 ** geometry.zoom;
+
+    const originWorldPxX = geometry.centerWorldPx.x - size / 2 / geometry.drawScale;
+    const originWorldPxY = geometry.centerWorldPx.y - size / 2 / geometry.drawScale;
+    const minTileX = Math.floor(originWorldPxX / TILE_SIZE);
+    const minTileY = Math.floor(originWorldPxY / TILE_SIZE);
+    const maxTileX = Math.floor((originWorldPxX + size / geometry.drawScale) / TILE_SIZE);
+    const maxTileY = Math.floor((originWorldPxY + size / geometry.drawScale) / TILE_SIZE);
+
+    for (let ty = minTileY; ty <= maxTileY; ty++) {
+      if (ty < 0 || ty >= tilesAcross) {
+        continue;
+      }
+      for (let tx = minTileX; tx <= maxTileX; tx++) {
+        // Longitud "da la vuelta al mundo": una tesela al oeste del mapa (tx
+        // negativo) es la misma que su equivalente del lado este.
+        const wrappedTx = ((tx % tilesAcross) + tilesAcross) % tilesAcross;
+        const screenX = size / 2 + (tx * TILE_SIZE - geometry.centerWorldPx.x) * geometry.drawScale;
+        const screenY = size / 2 + (ty * TILE_SIZE - geometry.centerWorldPx.y) * geometry.drawScale;
+        const image = this.getTileImage(geometry.zoom, wrappedTx, ty);
+        if (image instanceof HTMLImageElement) {
+          ctx.drawImage(image, screenX, screenY, tileSpan, tileSpan);
+        }
       }
     }
+  }
 
-    const ctx = this.context;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.font = MINIMAP_CONFIG.labelFont;
-    ctx.fillStyle = MINIMAP_CONFIG.labelColor;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.strokeStyle = "rgba(255,255,255,0.75)";
-    ctx.lineWidth = 3;
-    ctx.strokeText(road.name, 0, 0);
-    ctx.fillText(road.name, 0, 0);
-    ctx.restore();
+  /** Tesela cacheada (ya cargada o cargándose), o la empieza a cargar si nunca se pidió. */
+  private getTileImage(zoom: number, x: number, y: number): TileImageState {
+    const key = `${zoom}/${x}/${y}`;
+    const cached = this.tiles.get(key);
+    if (cached) {
+      return cached;
+    }
+
+    const url = MINIMAP_CONFIG.tileUrlTemplate
+      .replace("{z}", String(zoom))
+      .replace("{x}", String(x))
+      .replace("{y}", String(y));
+
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      this.tiles.set(key, image);
+      this.needsRedraw = true;
+    };
+    image.onerror = () => {
+      this.tiles.set(key, "error");
+    };
+    image.src = url;
+    this.tiles.set(key, "loading");
+    return "loading";
   }
 
   /** Dibuja un punto por cada bloque construido (modo construcción). */
-  private drawBlockDot(block: MinimapBlock): void {
+  private drawBlockDot(x: number, y: number, color: string): void {
     const ctx = this.context;
-    const [x, y] = this.toCanvasPoint({ x: block.x, z: block.z });
     ctx.beginPath();
     ctx.arc(x, y, MINIMAP_CONFIG.blockDotRadiusPx, 0, Math.PI * 2);
-    ctx.fillStyle = block.color;
+    ctx.fillStyle = color;
     ctx.strokeStyle = "rgba(0,0,0,0.4)";
     ctx.lineWidth = 1;
     ctx.fill();
@@ -391,9 +258,9 @@ export class MiniMap {
   }
 
   /** El jugador se dibuja siempre en el punto de la vista que le corresponde. */
-  private drawPlayer(facing: number): void {
+  private drawPlayer(geometry: ReturnType<MiniMap["tileGeometry"]>, facing: number): void {
     const ctx = this.context;
-    const [x, y] = this.toCanvasPoint({ x: this.playerX, z: this.playerZ });
+    const [x, y] = this.worldToCanvasPoint(geometry, { x: this.playerX, z: this.playerZ });
 
     ctx.save();
     ctx.translate(x, y);
@@ -423,7 +290,7 @@ export class MiniMap {
     const rect = this.canvas.getBoundingClientRect();
     const canvasX = ((event.clientX - rect.left) / rect.width) * this.canvas.width;
     const canvasY = ((event.clientY - rect.top) / rect.height) * this.canvas.height;
-    const world = this.toWorldPoint(canvasX, canvasY);
+    const world = this.canvasPointToWorld(canvasX, canvasY);
     this.onTeleport(world.x, world.z);
     this.collapse();
   };
@@ -480,7 +347,7 @@ export class MiniMap {
       this.dragging = true;
     }
 
-    const scale = this.canvas.width / (this.rangeMeters * 2);
+    const scale = this.canvas.width / (this.zoomRangeMeters * 2);
     this.panX -= deltaX / scale;
     this.panZ -= deltaY / scale;
     this.needsRedraw = true;
@@ -493,7 +360,7 @@ export class MiniMap {
     const rect = this.canvas.getBoundingClientRect();
     const canvasX = ((event.clientX - rect.left) / rect.width) * this.canvas.width;
     const canvasY = ((event.clientY - rect.top) / rect.height) * this.canvas.height;
-    const worldBefore = this.expanded ? this.toWorldPoint(canvasX, canvasY) : null;
+    const worldBefore = this.expanded ? this.canvasPointToWorld(canvasX, canvasY) : null;
 
     const factor = event.deltaY > 0 ? MINIMAP_CONFIG.zoomStep : 1 / MINIMAP_CONFIG.zoomStep;
     this.zoomRangeMeters = clamp(
@@ -504,7 +371,7 @@ export class MiniMap {
 
     if (worldBefore) {
       // Vuelve a centrar para que el punto bajo el cursor no "salte".
-      const worldAfter = this.toWorldPoint(canvasX, canvasY);
+      const worldAfter = this.canvasPointToWorld(canvasX, canvasY);
       this.panX += worldBefore.x - worldAfter.x;
       this.panZ += worldBefore.z - worldAfter.z;
     }
@@ -518,24 +385,6 @@ export class MiniMap {
       this.dragging = false;
     }, 0);
   };
-}
-
-function boundsOf(points: LocalPoint[]): Bounds {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  points.forEach((point) => {
-    minX = Math.min(minX, point.x);
-    maxX = Math.max(maxX, point.x);
-    minZ = Math.min(minZ, point.z);
-    maxZ = Math.max(maxZ, point.z);
-  });
-  return { minX, maxX, minZ, maxZ };
-}
-
-function intersects(a: Bounds, b: Bounds): boolean {
-  return a.minX <= b.maxX && a.maxX >= b.minX && a.minZ <= b.maxZ && a.maxZ >= b.minZ;
 }
 
 function clamp(value: number, min: number, max: number): number {
