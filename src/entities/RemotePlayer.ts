@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { COMBAT_CONFIG, NETWORK_CONFIG, PLAYER_CONFIG } from "../core/config";
 import { NameTag } from "./NameTag";
 import { buildPlayerMesh, updateWalkAnimation, type PlayerLimbs } from "./PlayerModel";
+import { buildWeaponRigs, triggerWeaponKick, updateWeaponAnimation, type WeaponName, type WeaponRig } from "./WeaponModels";
 
 const REMOTE_PLAYER_COLOR = 0x3f8efc;
 /** Qué tan rápido avanza el ciclo de caminata por cada metro recorrido (radianes/metro). */
@@ -23,6 +24,9 @@ export class RemotePlayer {
 
   private readonly limbs: PlayerLimbs;
   private readonly nameTag: NameTag;
+  private readonly weaponRigs: Record<WeaponName, WeaponRig>;
+  /** Arma que tiene equipada ahora mismo (ver `COMBAT_CONFIG.weapons`), o `null` si no está en modo combate. */
+  private equippedWeapon: WeaponName | null = null;
   private targetX: number;
   private targetY: number;
   private targetZ: number;
@@ -43,12 +47,43 @@ export class RemotePlayer {
     this.targetZ = z;
     this.targetYaw = yaw;
 
+    this.weaponRigs = buildWeaponRigs();
+    Object.values(this.weaponRigs).forEach((rig) => {
+      rig.group.visible = false;
+      this.mesh.add(rig.group);
+    });
+
     this.nameTag = new NameTag(name, PLAYER_CONFIG.height + 0.35);
     this.mesh.add(this.nameTag.sprite);
   }
 
   setName(name: string): void {
     this.nameTag.setText(name);
+  }
+
+  /** Qué arma tiene equipada ahora mismo este jugador (`-1` = ninguna/no está en modo combate; ver `CombatManager.getWeaponForNetwork`). */
+  setWeaponIndex(index: number): void {
+    const weapon = COMBAT_CONFIG.weapons[index] ?? null;
+    if (weapon === this.equippedWeapon) {
+      return;
+    }
+    this.equippedWeapon = weapon;
+    (Object.keys(this.weaponRigs) as WeaponName[]).forEach((name) => {
+      this.weaponRigs[name].group.visible = name === weapon;
+    });
+  }
+
+  /** Reproduce la animación de ataque/disparo de `weapon` (ver `MultiplayerManager.triggerRemoteAttack`). */
+  playAttackAnimation(weapon: WeaponName): void {
+    triggerWeaponKick(this.weaponRigs[weapon]);
+  }
+
+  /** Punta del arma `weapon`, en coordenadas del mundo (para el trazo del disparo). */
+  getMuzzleWorldPosition(weapon: WeaponName): THREE.Vector3 {
+    const group = this.weaponRigs[weapon].group;
+    const tip = new THREE.Vector3(0, 0, weapon === "rifle" ? 0.5 : 0.18);
+    group.updateMatrixWorld(true);
+    return group.localToWorld(tip);
   }
 
   /** Guarda cuánta vida le queda (se muestra o no según `setHealthBarVisible`). */
@@ -91,6 +126,10 @@ export class RemotePlayer {
 
     const distanceMoved = Math.hypot(this.mesh.position.x - startX, this.mesh.position.z - startZ);
     this.updateWalkCycle(deltaSeconds, distanceMoved);
+
+    if (this.equippedWeapon) {
+      updateWeaponAnimation(this.equippedWeapon, this.weaponRigs[this.equippedWeapon], deltaSeconds);
+    }
   }
 
   /** Balancea brazos y piernas mientras se mueve, igual que el jugador local. */

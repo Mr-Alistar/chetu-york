@@ -20,6 +20,12 @@ export interface DamageMessage {
   amount: number;
 }
 
+export interface AttackMessage {
+  id: number;
+  /** Nombre del arma (ver `COMBAT_CONFIG.weapons`); el cliente decide la animación según cuál sea. */
+  weapon: string;
+}
+
 export interface NetworkBlock {
   id: string;
   shape: string;
@@ -76,6 +82,8 @@ export interface NetworkHandlers {
   onRemoveBlock?: (id: string) => void;
   /** Alguien le hizo daño a un jugador (puede ser uno mismo: hay que comparar `targetId` con `selfId`). */
   onDamage?: (message: DamageMessage) => void;
+  /** Otro jugador atacó/disparó (uno mismo ya se anima solo al atacar, no hace falta este evento). */
+  onAttack?: (message: AttackMessage) => void;
   onChatGlobal?: (message: ChatGlobalMessage) => void;
   /** Alguien te invitó a su grupo (o al grupo en el que ya está). */
   onGroupInvite?: (message: GroupInviteMessage) => void;
@@ -172,6 +180,9 @@ export class NetworkClient {
       case "damage":
         this.handlers.onDamage?.(message as unknown as DamageMessage);
         break;
+      case "attack":
+        this.handlers.onAttack?.(message as unknown as AttackMessage);
+        break;
       case "chat_global":
         this.handlers.onChatGlobal?.(message as unknown as ChatGlobalMessage);
         break;
@@ -211,6 +222,11 @@ export class NetworkClient {
   /** Avisa que se le hizo `amount` de daño a `targetId` (el propio cliente del objetivo decide si lo acepta). */
   sendDamage(targetId: number, amount: number): void {
     this.send({ type: "damage", targetId, amount });
+  }
+
+  /** Avisa que se atacó/disparó con `weapon`, para que los demás vean la animación (y el trazo, si dispara). */
+  sendAttack(weapon: string): void {
+    this.send({ type: "attack", weapon });
   }
 
   sendPlaceBlock(block: NetworkBlock): void {

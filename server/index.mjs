@@ -227,6 +227,13 @@ wss.on("connection", (ws) => {
         }
         break;
       }
+      case "attack": {
+        const weapon = String(message.weapon ?? "");
+        if (["sword", "pistol", "rifle"].includes(weapon)) {
+          broadcast({ type: "attack", id, weapon }, ws);
+        }
+        break;
+      }
       case "set_name": {
         const name = String(message.name ?? "Jugador").slice(0, 16) || "Jugador";
         const previous = players.get(id) ?? {

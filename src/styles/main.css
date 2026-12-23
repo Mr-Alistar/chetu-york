@@ -63,9 +63,13 @@ canvas {
 
 .hud__crosshair {
   position: absolute;
+  left: 50%;
+  top: 50%;
   width: 18px;
   height: 18px;
-  /* left/top en px los pone Hud.ts siguiendo al mouse; esto solo centra la cruz sobre ese punto. */
+  /* Fija al centro de la pantalla: hacia ahí es exactamente hacia donde
+     apunta la cámara, y hacia donde de verdad construyen/disparan
+     BuildManager/CombatManager (ver por qué en ese código). */
   transform: translate(-50%, -50%);
 }
 

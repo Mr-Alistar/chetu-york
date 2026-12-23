@@ -1,10 +1,12 @@
 // src/entities/CombatManager.ts
 import * as THREE from "three";
+import { SCREEN_CENTER_NDC } from "../core/aim";
 import { COMBAT_CONFIG } from "../core/config";
 import { isTypingInField } from "../core/inputGuard";
 import type { NetworkClient } from "../network/NetworkClient";
+import { buildWeaponRigs, triggerWeaponKick, updateWeaponAnimation, type WeaponName, type WeaponRig } from "./WeaponModels";
 
-export type WeaponName = (typeof COMBAT_CONFIG.weapons)[number];
+export type { WeaponName };
 
 interface CombatTarget {
   id: number;
@@ -46,11 +48,10 @@ export class CombatManager {
   private onRespawn: (() => void) | null = null;
 
   private readonly raycaster = new THREE.Raycaster();
-  private readonly pointerNDC = new THREE.Vector2(0, 0);
   /** Trazos/destellos de disparo en curso (se van desvaneciendo, ver `update`). */
   private readonly tracers: ShotTracer[] = [];
 
-  private readonly weaponMeshes: Record<WeaponName, THREE.Group>;
+  private readonly weaponRigs: Record<WeaponName, WeaponRig>;
 
   private readonly panel: HTMLDivElement;
   private readonly weaponButtons: HTMLButtonElement[] = [];
@@ -69,14 +70,10 @@ export class CombatManager {
   ) {
     this.baseFov = camera.fov;
 
-    this.weaponMeshes = {
-      sword: buildSwordMesh(),
-      pistol: buildPistolMesh(),
-      rifle: buildRifleMesh(),
-    };
-    Object.values(this.weaponMeshes).forEach((mesh) => {
-      mesh.visible = false;
-      this.playerMesh.add(mesh);
+    this.weaponRigs = buildWeaponRigs();
+    Object.values(this.weaponRigs).forEach((rig) => {
+      rig.group.visible = false;
+      this.playerMesh.add(rig.group);
     });
 
     this.pvpButton = this.buildPvpButton();
@@ -100,9 +97,8 @@ export class CombatManager {
     container.appendChild(this.panel);
 
     window.addEventListener("keydown", this.handleKeyDown);
-    canvasElement.addEventListener("mousedown", this.handleMouseDown);
+    this.canvasElement.addEventListener("mousedown", this.handleMouseDown);
     window.addEventListener("mouseup", this.handleMouseUp);
-    window.addEventListener("mousemove", this.handleMouseMove);
     window.addEventListener("blur", this.handleBlur);
 
     this.updateWeaponVisibility();
@@ -175,6 +171,7 @@ export class CombatManager {
 
   update(deltaSeconds: number): void {
     this.updateTracers(deltaSeconds);
+    updateWeaponAnimation(this.currentWeapon(), this.weaponRigs[this.currentWeapon()], deltaSeconds);
 
     if (this.cooldownRemaining > 0) {
       this.cooldownRemaining -= deltaSeconds;
@@ -200,9 +197,8 @@ export class CombatManager {
   }
 
   private updateWeaponVisibility(): void {
-    (Object.keys(this.weaponMeshes) as WeaponName[]).forEach((name) => {
-      const mesh = this.weaponMeshes[name];
-      mesh.visible = this.enabled && !this.isDead && name === this.currentWeapon();
+    (Object.keys(this.weaponRigs) as WeaponName[]).forEach((name) => {
+      this.weaponRigs[name].group.visible = this.enabled && !this.isDead && name === this.currentWeapon();
     });
     this.weaponButtons.forEach((button, index) => {
       button.classList.toggle("is-selected", index === this.weaponIndex);
@@ -219,6 +215,8 @@ export class CombatManager {
       return;
     }
     const weapon = this.currentWeapon();
+    triggerWeaponKick(this.weaponRigs[weapon]);
+    this.network?.sendAttack(weapon);
     if (weapon === "sword") {
       this.cooldownRemaining = COMBAT_CONFIG.sword.cooldown;
       this.meleeAttack();
@@ -259,9 +257,9 @@ export class CombatManager {
     }
   }
 
-  /** Pistola/francotirador: un rayo desde la cámara hacia donde apunta la cruz (la posición del mouse). */
+  /** Pistola/francotirador: un rayo desde la cámara hacia el centro de la pantalla (donde está la cruz: ver `SCREEN_CENTER_NDC`). */
   private hitscanAttack(weapon: WeaponName, range: number, damage: number): void {
-    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    this.raycaster.setFromCamera(SCREEN_CENTER_NDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.raycastTargets, true);
     const hit = hits.find((entry) => entry.distance <= range);
 
@@ -282,10 +280,16 @@ export class CombatManager {
 
   /** Dónde sale el disparo: la punta del arma equipada, en coordenadas del mundo. */
   private muzzleWorldPosition(weapon: WeaponName): THREE.Vector3 {
-    const mesh = this.weaponMeshes[weapon];
+    const mesh = this.weaponRigs[weapon].group;
     const tip = new THREE.Vector3(0, 0, weapon === "rifle" ? 0.5 : 0.18);
     mesh.updateMatrixWorld(true);
     return mesh.localToWorld(tip);
+  }
+
+  /** El disparo de pistola/francotirador de otro jugador (ver `MultiplayerManager.triggerRemoteAttack`): mismo trazo que el propio. */
+  spawnRemoteTracer(origin: THREE.Vector3, direction: THREE.Vector3, range: number): void {
+    const endPoint = origin.clone().addScaledVector(direction, range);
+    this.spawnTracer(origin, endPoint);
   }
 
   /** Destello/trazo de un disparo: una línea que aparece de golpe y se desvanece casi al instante. */
@@ -393,12 +397,6 @@ export class CombatManager {
     }
   };
 
-  private readonly handleMouseMove = (event: MouseEvent): void => {
-    const rect = this.canvasElement.getBoundingClientRect();
-    this.pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointerNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  };
-
   private readonly handleBlur = (): void => {
     this.zooming = false;
   };
@@ -476,51 +474,3 @@ function findPlayerId(object: THREE.Object3D): number | null {
   return null;
 }
 
-function buildSwordMesh(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "WeaponSword";
-  const blade = new THREE.Mesh(
-    new THREE.BoxGeometry(0.06, 0.6, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0xcfd8e3, metalness: 0.4, roughness: 0.4 }),
-  );
-  blade.position.y = 0.35;
-  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.1), new THREE.MeshStandardMaterial({ color: 0x5a3b22 }));
-  group.add(blade, hilt);
-  group.position.set(0.34, 1.05, 0.18);
-  group.rotation.z = THREE.MathUtils.degToRad(20);
-  return group;
-}
-
-function buildPistolMesh(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "WeaponPistol";
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(0.1, 0.16, 0.32),
-    new THREE.MeshStandardMaterial({ color: 0x2b2d2f, metalness: 0.5, roughness: 0.4 }),
-  );
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.2, 0.1), new THREE.MeshStandardMaterial({ color: 0x1b1c1d }));
-  grip.position.set(0, -0.14, -0.08);
-  group.add(body, grip);
-  group.position.set(0.34, 1.05, 0.3);
-  return group;
-}
-
-function buildRifleMesh(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "WeaponRifle";
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(0.1, 0.12, 0.9),
-    new THREE.MeshStandardMaterial({ color: 0x3a3f33, metalness: 0.3, roughness: 0.5 }),
-  );
-  const scope = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 0.22, 10),
-    new THREE.MeshStandardMaterial({ color: 0x111111 }),
-  );
-  scope.rotation.z = Math.PI / 2;
-  scope.position.set(0, 0.09, 0.1);
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.3), new THREE.MeshStandardMaterial({ color: 0x5a3b22 }));
-  stock.position.z = -0.55;
-  group.add(body, scope, stock);
-  group.position.set(0.3, 1.1, 0.25);
-  return group;
-}

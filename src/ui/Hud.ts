@@ -38,23 +38,13 @@ export class Hud {
       this.createCrosshairArm("hud__crosshair-arm--h"),
       this.createCrosshairArm("hud__crosshair-arm--v"),
     );
-    this.crosshair.style.left = `${window.innerWidth / 2}px`;
-    this.crosshair.style.top = `${window.innerHeight / 2}px`;
 
     this.root.append(topLeft, bottomLeft, bottomRight, this.crosshair);
     container.appendChild(this.root);
 
     this.fpsLabel.textContent = "FPS: --";
     this.coordsLabel.textContent = "X: 0.0  Z: 0.0";
-
-    window.addEventListener("mousemove", this.handleMouseMove);
   }
-
-  /** La cruz sigue la posición real del mouse. */
-  private readonly handleMouseMove = (event: MouseEvent): void => {
-    this.crosshair.style.left = `${event.clientX}px`;
-    this.crosshair.style.top = `${event.clientY}px`;
-  };
 
   update(deltaSeconds: number, positionX: number, positionZ: number): void {
     this.frameCount += 1;

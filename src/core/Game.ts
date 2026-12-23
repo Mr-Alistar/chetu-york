@@ -3,6 +3,7 @@ import { CombatManager } from "../entities/CombatManager";
 import { CAMERA_MODE_LABELS, CAMERA_MODE_ORDER, FollowCamera } from "../entities/FollowCamera";
 import { MultiplayerManager } from "../entities/MultiplayerManager";
 import { PlayerController } from "../entities/PlayerController";
+import type { WeaponName } from "../entities/WeaponModels";
 import { NetworkClient } from "../network/NetworkClient";
 import { ChatPanel } from "../ui/ChatPanel";
 import { Hud } from "../ui/Hud";
@@ -10,7 +11,7 @@ import type { GroupMemberMarker } from "../ui/MiniMap";
 import { MiniMap } from "../ui/MiniMap";
 import { BuildManager } from "../world/BuildManager";
 import { WorldManager } from "../world/WorldManager";
-import { CAMERA_CONFIG, NETWORK_CONFIG, PLAYER_CONFIG } from "./config";
+import { CAMERA_CONFIG, COMBAT_CONFIG, NETWORK_CONFIG, PLAYER_CONFIG } from "./config";
 import { Engine } from "./Engine";
 import { InputManager } from "./InputManager";
 import { MouseOrbitInput } from "./MouseOrbitInput";
@@ -123,6 +124,20 @@ export class Game {
       onDamage: (message) => {
         if (message.targetId === network.selfId) {
           combatManager.takeDamage(message.amount);
+        }
+      },
+      onAttack: (message) => {
+        if (message.id === network.selfId) {
+          return;
+        }
+        const weapon = COMBAT_CONFIG.weapons.find((name) => name === message.weapon) as WeaponName | undefined;
+        if (!weapon) {
+          return;
+        }
+        const shot = multiplayer.triggerRemoteAttack(message.id, weapon);
+        if (shot) {
+          const range = weapon === "rifle" ? COMBAT_CONFIG.rifle.range : COMBAT_CONFIG.pistol.range;
+          combatManager.spawnRemoteTracer(shot.origin, shot.direction, range);
         }
       },
       onChatGlobal: (message) => chatPanel.handleChatGlobal(message),

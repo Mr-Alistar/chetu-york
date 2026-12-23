@@ -1,5 +1,6 @@
 // src/world/BuildManager.ts
 import * as THREE from "three";
+import { SCREEN_CENTER_NDC } from "../core/aim";
 import { BUILD_CONFIG } from "../core/config";
 import { isTypingInField } from "../core/inputGuard";
 import type { BlockCollider } from "../geo/types";
@@ -90,8 +91,6 @@ export class BuildManager {
   private readonly renderOrigin = new THREE.Vector3(0, 0, 0);
   private readonly raycaster = new THREE.Raycaster();
   private raycastTargets: THREE.Object3D[] = [];
-  /** Posición del mouse en coordenadas normalizadas (-1 a 1); la cruz del HUD la sigue. */
-  private readonly pointerNDC = new THREE.Vector2(0, 0);
   /** Con Shift sostenido se desactiva el imán, para colocar libremente sin pegarse a la rejilla de otro bloque. */
   private shiftHeld = false;
   private onEnableChange: ((enabled: boolean) => void) | null = null;
@@ -125,8 +124,7 @@ export class BuildManager {
     // Si la ventana pierde el foco con Shift sostenido, nunca llega el
     // keyup que lo soltaría y el imán quedaría desactivado para siempre.
     window.addEventListener("blur", this.handleBlur);
-    canvasElement.addEventListener("mousedown", this.handleMouseDown);
-    window.addEventListener("mousemove", this.handleMouseMove);
+    this.canvasElement.addEventListener("mousedown", this.handleMouseDown);
   }
 
   /** Objetos contra los que se puede construir/apuntar (mundo + bloques ya puestos). */
@@ -321,13 +319,6 @@ export class BuildManager {
     this.placeAtCursor();
   };
 
-  /** Sigue la posición del mouse (igual que la cruz del HUD) para apuntar con él a dónde construir. */
-  private readonly handleMouseMove = (event: MouseEvent): void => {
-    const rect = this.canvasElement.getBoundingClientRect();
-    this.pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointerNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  };
-
   private selectShape(index: number): void {
     this.shapeIndex = index;
     this.updateSelectionStyles();
@@ -370,7 +361,7 @@ export class BuildManager {
   }
 
   private removeAtCursor(): void {
-    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    this.raycaster.setFromCamera(SCREEN_CENTER_NDC, this.camera);
     const hits = this.raycaster.intersectObjects([this.group], true);
     const hit = hits[0];
     if (!hit || hit.distance > BUILD_CONFIG.maxPlaceDistance) {
@@ -531,13 +522,14 @@ export class BuildManager {
   }
 
   /**
-   * Punto donde caería un bloque apuntando con el mouse (`pointerNDC`, la
-   * cruz del HUD lo sigue), con el mismo límite de alcance que en
+   * Punto donde caería un bloque apuntando hacia el centro de la pantalla
+   * (`SCREEN_CENTER_NDC`, donde está la cruz del HUD: ver por qué ahí y no
+   * en la posición cruda del mouse), con el mismo límite de alcance que en
    * Minecraft: más allá de `BUILD_CONFIG.maxPlaceDistance` se sigue
    * mostrando el fantasma (en rojo) pero no se puede construir ni borrar ahí.
    */
   private raycastPlacementPoint(): PlacementResult {
-    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    this.raycaster.setFromCamera(SCREEN_CENTER_NDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.raycastTargets, true);
     const hit = hits[0];
     const halfSize = (this.scale * BUILD_CONFIG.unitSize) / 2;

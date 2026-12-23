@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import type { RemotePlayerState } from "../network/NetworkClient";
 import { RemotePlayer } from "./RemotePlayer";
+import type { WeaponName } from "./WeaponModels";
 
 const DEFAULT_NAME = "Jugador";
 
@@ -29,6 +30,7 @@ export class MultiplayerManager {
     if (existing) {
       existing.setTarget(state.x, state.y, state.z, state.yaw);
       existing.applyCombatState(state.pvpEnabled, state.health);
+      existing.setWeaponIndex(state.weapon);
       return;
     }
 
@@ -36,6 +38,7 @@ export class MultiplayerManager {
     const player = new RemotePlayer(state.x, state.y, state.z, state.yaw, name);
     player.setHealthBarVisible(this.healthBarsVisible);
     player.applyCombatState(state.pvpEnabled, state.health);
+    player.setWeaponIndex(state.weapon);
     player.mesh.userData["playerId"] = state.id;
     this.players.set(state.id, player);
     this.group.add(player.mesh);
@@ -56,6 +59,29 @@ export class MultiplayerManager {
   getPosition(id: number): { x: number; z: number } | null {
     const player = this.players.get(id);
     return player ? { x: player.mesh.position.x, z: player.mesh.position.z } : null;
+  }
+
+  /**
+   * Reproduce en `id` la animación de su ataque/disparo con `weapon`
+   * (llega por red, ver `CombatManager.attack`). Si es un arma de
+   * disparo, devuelve de dónde y hacia dónde salió, para que `Game.ts`
+   * mande dibujar el trazo correspondiente; la espada no tiene trazo.
+   */
+  triggerRemoteAttack(
+    id: number,
+    weapon: WeaponName,
+  ): { origin: THREE.Vector3; direction: THREE.Vector3 } | null {
+    const player = this.players.get(id);
+    if (!player) {
+      return null;
+    }
+    player.playAttackAnimation(weapon);
+    if (weapon === "sword") {
+      return null;
+    }
+    const yaw = player.mesh.rotation.y;
+    const direction = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    return { origin: player.getMuzzleWorldPosition(weapon), direction };
   }
 
   setName(id: number, name: string): void {
