@@ -20,8 +20,6 @@ const REDRAW_INTERVAL_MS = 60;
 
 export type TeleportHandler = (x: number, z: number) => void;
 
-type TileImageState = HTMLImageElement | "loading" | "error";
-
 /**
  * Minimapa 2D sobre teselas de mapa real (estilo Google Maps/OSM, ver
  * `MINIMAP_CONFIG.tileUrlTemplate`): normalmente en la esquina superior
@@ -37,7 +35,7 @@ export class MiniMap {
   private readonly backdrop: HTMLDivElement;
   private readonly onTeleport: TeleportHandler;
 
-  private readonly tiles = new Map<string, TileImageState>();
+  private readonly tiles = new Map<string, HTMLImageElement>();
 
   private expanded = false;
   private dragging = false;
@@ -211,15 +209,23 @@ export class MiniMap {
         const screenX = size / 2 + (tx * TILE_SIZE - geometry.centerWorldPx.x) * geometry.drawScale;
         const screenY = size / 2 + (ty * TILE_SIZE - geometry.centerWorldPx.y) * geometry.drawScale;
         const image = this.getTileImage(geometry.zoom, wrappedTx, ty);
-        if (image instanceof HTMLImageElement) {
+        if (image.complete && image.naturalWidth > 0) {
           ctx.drawImage(image, screenX, screenY, tileSpan, tileSpan);
         }
       }
     }
   }
 
-  /** Tesela cacheada (ya cargada o cargándose), o la empieza a cargar si nunca se pidió. */
-  private getTileImage(zoom: number, x: number, y: number): TileImageState {
+  /**
+   * Tesela cacheada (cargada, cargándose o fallida), o la empieza a cargar
+   * si nunca se pidió. El `Image` se guarda en `this.tiles` de entrada,
+   * ANTES de que termine de cargar: si no quedara referenciado desde
+   * ningún lado mientras tanto, el recolector de basura lo puede recoger a
+   * medio cargar (aborta el pedido sin avisar), algo que se nota sobre
+   * todo bajo carga pesada — justo cuando más urge que el minimapa sí se
+   * vea.
+   */
+  private getTileImage(zoom: number, x: number, y: number): HTMLImageElement {
     const key = `${zoom}/${x}/${y}`;
     const cached = this.tiles.get(key);
     if (cached) {
@@ -234,15 +240,11 @@ export class MiniMap {
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.onload = () => {
-      this.tiles.set(key, image);
       this.needsRedraw = true;
     };
-    image.onerror = () => {
-      this.tiles.set(key, "error");
-    };
     image.src = url;
-    this.tiles.set(key, "loading");
-    return "loading";
+    this.tiles.set(key, image);
+    return image;
   }
 
   /** Dibuja un punto por cada bloque construido (modo construcción). */

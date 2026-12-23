@@ -31,7 +31,7 @@ export async function fetchAreaData(bounds: WorldBounds): Promise<WorldData> {
   url.searchParams.set("west", String(west));
   url.searchParams.set("east", String(east));
 
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(CHUNK_CONFIG.fetchTimeoutMs) });
   if (!response.ok) {
     throw new Error(`No se pudo cargar el área del mapa (${response.status})`);
   }

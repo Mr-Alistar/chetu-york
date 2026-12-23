@@ -25,6 +25,24 @@ export const CHUNK_CONFIG = {
   unloadMarginChunks: 1,
   /** Si un chunk falla al pedirse (sin red, servidor caído, etc.), cuánto esperar antes de reintentar. */
   retryDelayMs: 5000,
+  /**
+   * Como máximo, cuántos chunks van juntos en un solo pedido combinado
+   * (ver `ChunkManager.loadChunkBatch`): agrupar de más (p. ej. los 16 del
+   * anillo más externo, todos juntos) hace que el pedido entero espere al
+   * chunk más lento de los 16 para resolver cualquiera de ellos. Con lotes
+   * más chicos, uno lento no bloquea a los demás del mismo anillo.
+   */
+  maxBatchSize: 6,
+  /**
+   * Tope (ms) de espera por un lote de chunks: si el servidor tarda más que
+   * esto (zona nueva muy lejos, Overpass lento), se corta y se reintenta
+   * más tarde en vez de dejar la conexión del navegador ocupada sin fin
+   * (el navegador solo permite unas pocas conexiones a la vez al mismo
+   * servidor). El servidor puede seguir trabajándolo igual mientras tanto,
+   * así que el reintento suele encontrar ya cacheado parte de lo que
+   * faltaba.
+   */
+  fetchTimeoutMs: 45_000,
 };
 
 export const PLAYER_CONFIG = {
