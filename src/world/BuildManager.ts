@@ -1,6 +1,7 @@
 // src/world/BuildManager.ts
 import * as THREE from "three";
 import { BUILD_CONFIG } from "../core/config";
+import { isTypingInField } from "../core/inputGuard";
 import type { BlockCollider } from "../geo/types";
 import type { NetworkBlock, NetworkClient } from "../network/NetworkClient";
 
@@ -248,6 +249,9 @@ export class BuildManager {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (isTypingInField()) {
+      return;
+    }
     if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
       this.shiftHeld = true;
     }

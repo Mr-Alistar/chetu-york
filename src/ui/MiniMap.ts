@@ -20,6 +20,13 @@ const REDRAW_INTERVAL_MS = 60;
 
 export type TeleportHandler = (x: number, z: number) => void;
 
+export interface GroupMemberMarker {
+  id: number;
+  name: string;
+  x: number;
+  z: number;
+}
+
 /**
  * Minimapa 2D sobre teselas de mapa real (estilo Google Maps/OSM, ver
  * `TILE_CONFIG.urlTemplate`): normalmente en la esquina superior
@@ -87,6 +94,7 @@ export class MiniMap {
     playerZ: number,
     playerFacing: number,
     builtBlocks: readonly MinimapBlock[] = [],
+    groupMembers: readonly GroupMemberMarker[] = [],
   ): void {
     this.playerX = playerX;
     this.playerZ = playerZ;
@@ -113,6 +121,14 @@ export class MiniMap {
         return;
       }
       this.drawBlockDot(x, y, block.color);
+    });
+
+    groupMembers.forEach((member) => {
+      const [x, y] = this.worldToCanvasPoint(geometry, { x: member.x, z: member.z });
+      if (x < -20 || x > size + 20 || y < -20 || y > size + 20) {
+        return;
+      }
+      this.drawGroupMember(x, y, member.name);
     });
 
     this.drawPlayer(geometry, playerFacing);
@@ -257,6 +273,26 @@ export class MiniMap {
     ctx.lineWidth = 1;
     ctx.fill();
     ctx.stroke();
+  }
+
+  /** Marca a quien esté en el mismo grupo (ver `ChatPanel`), con su nombre al lado. */
+  private drawGroupMember(x: number, y: number, name: string): void {
+    const ctx = this.context;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = MINIMAP_CONFIG.groupMemberColor;
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 1.5;
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = MINIMAP_CONFIG.labelFont;
+    ctx.fillStyle = MINIMAP_CONFIG.labelColor;
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 3;
+    ctx.strokeText(name, x, y - 9);
+    ctx.fillText(name, x, y - 9);
   }
 
   /** El jugador se dibuja siempre en el punto de la vista que le corresponde. */

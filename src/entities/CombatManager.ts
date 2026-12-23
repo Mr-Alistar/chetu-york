@@ -1,6 +1,7 @@
 // src/entities/CombatManager.ts
 import * as THREE from "three";
 import { COMBAT_CONFIG } from "../core/config";
+import { isTypingInField } from "../core/inputGuard";
 import type { NetworkClient } from "../network/NetworkClient";
 
 export type WeaponName = (typeof COMBAT_CONFIG.weapons)[number];
@@ -350,6 +351,9 @@ export class CombatManager {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (isTypingInField()) {
+      return;
+    }
     if (event.code === "KeyG" && !event.repeat) {
       const next = !this.enabled;
       this.setEnabled(next);

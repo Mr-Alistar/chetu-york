@@ -31,6 +31,41 @@ export interface NetworkBlock {
   scale?: number;
 }
 
+export interface ChatGlobalMessage {
+  id: number;
+  name: string;
+  text: string;
+}
+
+export interface GroupMember {
+  id: number;
+  name: string;
+}
+
+export interface GroupChatMessage {
+  groupId: number;
+  id: number;
+  name: string;
+  text: string;
+  coords?: { x: number; z: number };
+}
+
+export interface GroupInviteMessage {
+  fromId: number;
+  fromName: string;
+  groupId: number | null;
+}
+
+export interface GroupUpdateMessage {
+  groupId: number | null;
+  members: GroupMember[];
+}
+
+export interface GroupInviteDeclinedMessage {
+  id: number;
+  name: string;
+}
+
 export interface NetworkHandlers {
   onWelcome?: (selfId: number, players: RemotePlayerState[], blocks: NetworkBlock[]) => void;
   onPlayerJoin?: (id: number) => void;
@@ -41,6 +76,14 @@ export interface NetworkHandlers {
   onRemoveBlock?: (id: string) => void;
   /** Alguien le hizo daño a un jugador (puede ser uno mismo: hay que comparar `targetId` con `selfId`). */
   onDamage?: (message: DamageMessage) => void;
+  onChatGlobal?: (message: ChatGlobalMessage) => void;
+  /** Alguien te invitó a su grupo (o al grupo en el que ya está). */
+  onGroupInvite?: (message: GroupInviteMessage) => void;
+  /** A quien invitaste le dijo que no. */
+  onGroupInviteDeclined?: (message: GroupInviteDeclinedMessage) => void;
+  /** El grupo propio cambió (se armó, se sumó/salió alguien, o se disolvió: `groupId` queda `null`). */
+  onGroupUpdate?: (message: GroupUpdateMessage) => void;
+  onGroupChat?: (message: GroupChatMessage) => void;
 }
 
 /**
@@ -129,6 +172,21 @@ export class NetworkClient {
       case "damage":
         this.handlers.onDamage?.(message as unknown as DamageMessage);
         break;
+      case "chat_global":
+        this.handlers.onChatGlobal?.(message as unknown as ChatGlobalMessage);
+        break;
+      case "group_invite":
+        this.handlers.onGroupInvite?.(message as unknown as GroupInviteMessage);
+        break;
+      case "group_invite_declined":
+        this.handlers.onGroupInviteDeclined?.(message as unknown as GroupInviteDeclinedMessage);
+        break;
+      case "group_update":
+        this.handlers.onGroupUpdate?.(message as unknown as GroupUpdateMessage);
+        break;
+      case "group_chat":
+        this.handlers.onGroupChat?.(message as unknown as GroupChatMessage);
+        break;
       default:
         break;
     }
@@ -161,6 +219,27 @@ export class NetworkClient {
 
   sendRemoveBlock(id: string): void {
     this.send({ type: "remove_block", id });
+  }
+
+  sendChatGlobal(text: string): void {
+    this.send({ type: "chat_global", text });
+  }
+
+  /** Invita a `targetId` a tu grupo (o arma uno nuevo si todavía no estás en ninguno). */
+  sendGroupInvite(targetId: number): void {
+    this.send({ type: "group_invite", targetId });
+  }
+
+  sendGroupInviteResponse(accept: boolean): void {
+    this.send({ type: "group_invite_response", accept });
+  }
+
+  sendGroupLeave(): void {
+    this.send({ type: "group_leave" });
+  }
+
+  sendGroupChat(text: string, coords?: { x: number; z: number }): void {
+    this.send({ type: "group_chat", text, coords });
   }
 
   private send(data: Record<string, unknown>): void {

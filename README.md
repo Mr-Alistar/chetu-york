@@ -69,6 +69,18 @@ piernas) que balancea brazos y piernas al caminar.
   en modo combate o no. Con el PvP activado se ve una barra de vida sobre
   tu nombre (y sobre el de cualquier otro jugador que también lo tenga
   activado); al llegar a 0 mueres y reapareces a los pocos segundos.
+- Botón **💬 Chat** (abajo a la derecha, o tecla `Enter`): abre el chat,
+  con dos pestañas:
+  - **Global**: un mensaje de texto para todos los conectados por LAN.
+  - **Grupo**: buscá por nombre a quien esté conectado e invitalo (no
+    hace falta que acepte un desconocido: la invitación le aparece con
+    botones Aceptar/Rechazar). Ya en un grupo, hay un chat aparte solo
+    para sus integrantes, un botón **📍** para compartir tu posición
+    actual como un mensaje con un enlace cliqueable ("Ir a X, Z") que
+    teletransporta a quien le hace clic, y a todos los del grupo se los
+    ve marcados (con su nombre) en el minimapa, aunque estén lejos.
+  `Escape` cierra el chat; mientras se escribe ahí, ninguna tecla del
+  juego (WASD, `B`, `G`, etc.) hace nada.
 
 ### Celular / tablet
 
@@ -227,7 +239,7 @@ src/
 ├── world/                # Construcción visual del mundo, chunks (textura de mapa real), colisiones y BuildManager
 ├── entities/             # Personaje, cámara de seguimiento y jugadores remotos (LAN)
 ├── network/              # Cliente WebSocket del multijugador
-└── ui/                   # HUD y minimapa
+└── ui/                   # HUD, minimapa y chat (global + grupos)
 
 server/
 └── index.mjs             # Servidor WebSocket de relay (posiciones y bloques) para la LAN
@@ -240,6 +252,8 @@ fijo (ver arriba), con colisiones simples contra bloques construidos,
 cámara orientable con el mouse (clic derecho) con tres modos (1ra/2da/3ra
 persona, tecla `C`), minimapa expandible con zoom y teletransporte, modo
 construcción (formas y colores, tecla `B`) y multijugador por LAN (ver
-posición y construcciones de otros jugadores en la misma red). No incluye
+posición y construcciones de otros jugadores en la misma red, chat global
+y grupos con chat aparte, ubicación en el minimapa y teletransporte por
+coordenadas compartidas). No incluye
 pantalla de inicio, menús ni NPCs; esas mecánicas se agregarán en
 iteraciones futuras sobre esta misma arquitectura.

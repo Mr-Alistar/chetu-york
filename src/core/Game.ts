@@ -4,7 +4,9 @@ import { CAMERA_MODE_LABELS, CAMERA_MODE_ORDER, FollowCamera } from "../entities
 import { MultiplayerManager } from "../entities/MultiplayerManager";
 import { PlayerController } from "../entities/PlayerController";
 import { NetworkClient } from "../network/NetworkClient";
+import { ChatPanel } from "../ui/ChatPanel";
 import { Hud } from "../ui/Hud";
+import type { GroupMemberMarker } from "../ui/MiniMap";
 import { MiniMap } from "../ui/MiniMap";
 import { BuildManager } from "../world/BuildManager";
 import { WorldManager } from "../world/WorldManager";
@@ -84,8 +86,19 @@ export class Game {
       if (enabled) buildManager.setEnabled(false);
     });
 
+    const teleportTo = (x: number, z: number): void => {
+      player.teleportTo(x, z);
+      camera.snapTo(player.mesh, mouseOrbit.angles);
+    };
+
+    const chatPanel = new ChatPanel(this.container, teleportTo, () => ({
+      x: player.mesh.position.x,
+      z: player.mesh.position.z,
+    }));
+    chatPanel.setSelfName(playerName);
+
     const network = new NetworkClient({
-      onWelcome: (_selfId, players, blocks) => {
+      onWelcome: (selfId, players, blocks) => {
         players.forEach((state) => {
           if (state.name) {
             multiplayer.setName(state.id, state.name);
@@ -93,9 +106,17 @@ export class Game {
           multiplayer.addOrUpdate(state);
         });
         blocks.forEach((block) => buildManager.placeBlockFromNetwork(block));
+        chatPanel.handleWelcome(selfId, players);
       },
-      onPlayerLeave: (id) => multiplayer.remove(id),
-      onPlayerName: (id, name) => multiplayer.setName(id, name),
+      onPlayerJoin: (id) => chatPanel.handlePlayerJoin(id),
+      onPlayerLeave: (id) => {
+        multiplayer.remove(id);
+        chatPanel.handlePlayerLeave(id);
+      },
+      onPlayerName: (id, name) => {
+        multiplayer.setName(id, name);
+        chatPanel.handlePlayerName(id, name);
+      },
       onState: (state) => multiplayer.addOrUpdate(state),
       onPlaceBlock: (block) => buildManager.placeBlockFromNetwork(block),
       onRemoveBlock: (id) => buildManager.removeBlockFromNetwork(id),
@@ -104,19 +125,22 @@ export class Game {
           combatManager.takeDamage(message.amount);
         }
       },
+      onChatGlobal: (message) => chatPanel.handleChatGlobal(message),
+      onGroupInvite: (message) => chatPanel.handleGroupInvite(message),
+      onGroupInviteDeclined: (message) => chatPanel.handleGroupInviteDeclined(message),
+      onGroupUpdate: (message) => chatPanel.handleGroupUpdate(message),
+      onGroupChat: (message) => chatPanel.handleGroupChat(message),
     });
     buildManager.setNetwork(network);
     combatManager.setNetwork(network);
+    chatPanel.setNetwork(network);
     network.sendName(playerName);
 
     if (TouchControls.isTouchDevice()) {
       new TouchControls(this.container, this.input, mouseOrbit, buildManager);
     }
 
-    const minimap = new MiniMap(this.container, (x, z) => {
-      player.teleportTo(x, z);
-      camera.snapTo(player.mesh, mouseOrbit.angles);
-    });
+    const minimap = new MiniMap(this.container, teleportTo);
 
     let stateSendTimer = 0;
 
@@ -146,6 +170,14 @@ export class Game {
         player.mesh.position.z,
         player.mesh.rotation.y,
         buildManager.getBlocksForMinimap(),
+        chatPanel
+          .getGroupMembers()
+          .filter((member) => member.id !== network.selfId)
+          .map((member): GroupMemberMarker | null => {
+            const position = multiplayer.getPosition(member.id);
+            return position ? { id: member.id, name: member.name, x: position.x, z: position.z } : null;
+          })
+          .filter((marker): marker is GroupMemberMarker => marker !== null),
       );
 
       stateSendTimer += deltaSeconds;

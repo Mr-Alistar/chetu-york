@@ -52,6 +52,12 @@ export class MultiplayerManager {
     return Array.from(this.players.entries()).map(([id, player]) => ({ id, mesh: player.mesh }));
   }
 
+  /** Posición actual (ya suavizada) de un jugador remoto, para marcarlo en el minimapa (ver grupos). */
+  getPosition(id: number): { x: number; z: number } | null {
+    const player = this.players.get(id);
+    return player ? { x: player.mesh.position.x, z: player.mesh.position.z } : null;
+  }
+
   setName(id: number, name: string): void {
     this.pendingNames.set(id, name);
     this.players.get(id)?.setName(name);

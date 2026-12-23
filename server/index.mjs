@@ -29,6 +29,15 @@ const blocks = loadBlocks();
 let nextPlayerId = 1;
 let saveTimer = null;
 
+// --- Grupos (chat grupal + ver ubicación de quien está en el mismo grupo) ---
+/** @type {Map<number, Set<number>>} id de grupo -> ids de los miembros. */
+const groups = new Map();
+/** @type {Map<number, number>} id de jugador -> id del grupo en el que está (si está en alguno). */
+const playerGroup = new Map();
+/** @type {Map<number, {fromId:number, groupId:number|null}>} id del jugador invitado -> quién lo invitó. */
+const pendingInvites = new Map();
+let nextGroupId = 1;
+
 function loadBlocks() {
   try {
     const raw = fs.readFileSync(DATA_FILE, "utf8");
@@ -71,6 +80,89 @@ function broadcast(data, exceptWs) {
       client.send(json);
     }
   });
+}
+
+function sendToPlayer(playerId, data) {
+  for (const client of wss.clients) {
+    if (client.playerId === playerId) {
+      send(client, data);
+      return;
+    }
+  }
+}
+
+function groupRoster(groupId) {
+  const members = groups.get(groupId);
+  if (!members) {
+    return [];
+  }
+  return Array.from(members).map((memberId) => ({
+    id: memberId,
+    name: players.get(memberId)?.name ?? "Jugador",
+  }));
+}
+
+/** Avisa a cada miembro actual de `groupId` quién está en el grupo ahora. */
+function sendGroupUpdate(groupId) {
+  const members = groupRoster(groupId);
+  members.forEach((member) => sendToPlayer(member.id, { type: "group_update", groupId, members }));
+}
+
+function createGroup() {
+  const groupId = nextGroupId++;
+  groups.set(groupId, new Set());
+  return groupId;
+}
+
+/** Mete a `playerId` en `groupId` (sale antes de cualquier otro grupo en el que estuviera). */
+function addPlayerToGroup(playerId, groupId) {
+  if (playerGroup.get(playerId) === groupId) {
+    return;
+  }
+  if (playerGroup.has(playerId)) {
+    leaveGroup(playerId, { silent: true });
+  }
+  let members = groups.get(groupId);
+  if (!members) {
+    members = new Set();
+    groups.set(groupId, members);
+  }
+  members.add(playerId);
+  playerGroup.set(playerId, groupId);
+}
+
+/**
+ * Saca a `playerId` de su grupo. Un grupo de un solo integrante no tiene
+ * sentido, así que si queda en 1 se disuelve entero (avisa a quien quedaba
+ * también). `silent` es para cuando ya se le va a avisar aparte justo
+ * después (p. ej. al pasarlo a otro grupo).
+ */
+function leaveGroup(playerId, { silent = false } = {}) {
+  const groupId = playerGroup.get(playerId);
+  if (groupId === undefined) {
+    return;
+  }
+  playerGroup.delete(playerId);
+  const members = groups.get(groupId);
+  if (!members) {
+    return;
+  }
+  members.delete(playerId);
+
+  if (members.size <= 1) {
+    const stillIn = Array.from(members);
+    stillIn.forEach((memberId) => playerGroup.delete(memberId));
+    groups.delete(groupId);
+    if (!silent) {
+      sendToPlayer(playerId, { type: "group_update", groupId: null, members: [] });
+    }
+    stillIn.forEach((memberId) => sendToPlayer(memberId, { type: "group_update", groupId: null, members: [] }));
+  } else {
+    if (!silent) {
+      sendToPlayer(playerId, { type: "group_update", groupId: null, members: [] });
+    }
+    sendGroupUpdate(groupId);
+  }
 }
 
 wss.on("connection", (ws) => {
@@ -172,6 +264,72 @@ wss.on("connection", (ws) => {
         broadcast({ type: "remove_block", id: message.id }, ws);
         break;
       }
+      case "chat_global": {
+        const text = String(message.text ?? "").trim().slice(0, 300);
+        if (!text) {
+          break;
+        }
+        const name = players.get(id)?.name ?? "Jugador";
+        // A todos, incluido quien lo mandó (no se hace eco local en el
+        // cliente, así el orden de los mensajes queda igual para todos).
+        broadcast({ type: "chat_global", id, name, text });
+        break;
+      }
+      case "group_invite": {
+        const targetId = Number(message.targetId);
+        if (!Number.isFinite(targetId) || targetId === id || !players.has(targetId)) {
+          break;
+        }
+        const groupId = playerGroup.get(id) ?? null;
+        pendingInvites.set(targetId, { fromId: id, groupId });
+        const fromName = players.get(id)?.name ?? "Jugador";
+        sendToPlayer(targetId, { type: "group_invite", fromId: id, fromName, groupId });
+        break;
+      }
+      case "group_invite_response": {
+        const invite = pendingInvites.get(id);
+        pendingInvites.delete(id);
+        if (!invite) {
+          break;
+        }
+        if (message.accept) {
+          let groupId = invite.groupId;
+          if (groupId === null || !groups.has(groupId)) {
+            groupId = createGroup();
+            addPlayerToGroup(invite.fromId, groupId);
+          }
+          addPlayerToGroup(id, groupId);
+          sendGroupUpdate(groupId);
+        } else {
+          const name = players.get(id)?.name ?? "Jugador";
+          sendToPlayer(invite.fromId, { type: "group_invite_declined", id, name });
+        }
+        break;
+      }
+      case "group_leave": {
+        leaveGroup(id);
+        break;
+      }
+      case "group_chat": {
+        const groupId = playerGroup.get(id);
+        if (groupId === undefined) {
+          break;
+        }
+        const text = String(message.text ?? "").trim().slice(0, 300);
+        if (!text) {
+          break;
+        }
+        const name = players.get(id)?.name ?? "Jugador";
+        const rawCoords = message.coords;
+        const coords =
+          rawCoords && Number.isFinite(rawCoords.x) && Number.isFinite(rawCoords.z)
+            ? { x: rawCoords.x, z: rawCoords.z }
+            : undefined;
+        const data = { type: "group_chat", groupId, id, name, text, coords };
+        const members = groups.get(groupId);
+        members?.forEach((memberId) => sendToPlayer(memberId, data));
+        break;
+      }
       default:
         break;
     }
@@ -179,6 +337,8 @@ wss.on("connection", (ws) => {
 
   ws.on("close", () => {
     players.delete(id);
+    pendingInvites.delete(id);
+    leaveGroup(id, { silent: true });
     broadcast({ type: "player_leave", id });
     console.log(`[-] Jugador ${id} desconectado (${wss.clients.size} en total)`);
   });

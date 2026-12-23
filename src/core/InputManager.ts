@@ -1,4 +1,5 @@
 // src/core/InputManager.ts
+import { isTypingInField } from "./inputGuard";
 
 /**
  * Estado de entrada del jugador: movimiento WASD / flechas y salto
@@ -19,9 +20,16 @@ export class InputManager {
     // navegador no entrega el keyup de las teclas que seguían presionadas:
     // sin esto, el personaje se queda caminando solo para siempre.
     window.addEventListener("blur", this.handleBlur);
+    // Igual si el foco pasa a un campo de texto (p. ej. abrir el chat) con
+    // una tecla de movimiento ya sostenida: sin esto, el personaje se
+    // sigue moviendo mientras se escribe.
+    window.addEventListener("focusin", this.handleFocusIn);
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (isTypingInField()) {
+      return;
+    }
     if (!event.repeat) {
       if (event.code === "Space") {
         this.jumpRequested = true;
@@ -39,6 +47,12 @@ export class InputManager {
 
   private readonly handleBlur = (): void => {
     this.pressedKeys.clear();
+  };
+
+  private readonly handleFocusIn = (): void => {
+    if (isTypingInField()) {
+      this.pressedKeys.clear();
+    }
   };
 
   get moveForward(): boolean {
@@ -103,5 +117,6 @@ export class InputManager {
     window.removeEventListener("keydown", this.handleKeyDown);
     window.removeEventListener("keyup", this.handleKeyUp);
     window.removeEventListener("blur", this.handleBlur);
+    window.removeEventListener("focusin", this.handleFocusIn);
   }
 }

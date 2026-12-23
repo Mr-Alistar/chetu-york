@@ -115,7 +115,11 @@ export const MINIMAP_CONFIG = {
   zoomStep: 1.15,
   backgroundColor: "#e8e2d4",
   playerColor: "#ff6f4a",
+  /** Quien esté en el mismo grupo (ver `ChatPanel`) se marca con este color, para distinguirlo. */
+  groupMemberColor: "#2a9d8f",
   borderColor: "rgba(27, 43, 52, 0.35)",
+  labelColor: "#2a2420",
+  labelFont: "11px 'Segoe UI', system-ui, sans-serif",
   /** Radio (px) del punto que representa un bloque construido en el minimapa. */
   blockDotRadiusPx: 3,
 };
