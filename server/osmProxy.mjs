@@ -31,20 +31,32 @@ const OVERPASS_URLS = [
   "https://overpass.private.coffee/api/interpreter",
 ];
 const USER_AGENT = "Chetumal3D/1.0 (mapa en vivo, uso dentro del propio juego)";
-const MAX_ATTEMPTS = OVERPASS_URLS.length * 2;
+/** Una vuelta por todos los espejos; no se repite (ver por qué en `fetchCell`). */
+const MAX_ATTEMPTS = OVERPASS_URLS.length;
 
 /** En memoria: evita leer/escribir disco de más y deduplica pedidos simultáneos de la misma celda. */
 const memoryCache = new Map();
 const pendingFetches = new Map();
 
-// Las llamadas a Overpass se hacen una a la vez, con una pequeña espera
-// entre ellas, para no parecer un abuso y evitar el 429 (rate limit).
-let overpassQueue = Promise.resolve();
-function runQueued(task) {
-  const result = overpassQueue.then(task);
-  overpassQueue = result.then(
-    () => new Promise((resolve) => setTimeout(resolve, 400)),
-    () => new Promise((resolve) => setTimeout(resolve, 400)),
+// Las llamadas a Overpass van en cola, con una pequeña espera entre ellas,
+// para no parecer un abuso y evitar el 429 (rate limit) -- pero UNA cola
+// POR ESPEJO, no una sola global: si no, un pedido de golpe de muchas
+// celdas (p. ej. al teletransportarse a una zona nueva) formaba una fila
+// larguísima donde cada celda podía tardar varios minutos en llegarle su
+// turno, aunque los espejos mismos respondieran rápido. Con una cola por
+// espejo, hasta `OVERPASS_URLS.length` celdas se atienden a la vez (cada
+// una en un espejo distinto), sin pedirle más de una cosa a la vez a
+// NINGÚN espejo en particular.
+const mirrorQueues = new Map(OVERPASS_URLS.map((url) => [url, Promise.resolve()]));
+function runQueuedOnMirror(mirrorUrl, task) {
+  const queue = mirrorQueues.get(mirrorUrl) ?? Promise.resolve();
+  const result = queue.then(task);
+  mirrorQueues.set(
+    mirrorUrl,
+    result.then(
+      () => new Promise((resolve) => setTimeout(resolve, 400)),
+      () => new Promise((resolve) => setTimeout(resolve, 400)),
+    ),
   );
   return result;
 }
@@ -113,16 +125,13 @@ async function fetchCell(gx, gz) {
   const bounds = cellBounds(gx, gz);
   let lastError = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const mirrorUrl = OVERPASS_URLS[(attempt - 1) % OVERPASS_URLS.length];
+    const mirrorUrl = OVERPASS_URLS[attempt - 1] ?? OVERPASS_URLS[0];
     try {
-      const elements = await queryOverpass(bounds, mirrorUrl);
+      const elements = await runQueuedOnMirror(mirrorUrl, () => queryOverpass(bounds, mirrorUrl));
       return elements.map(elementToFeature).filter((feature) => feature !== null);
     } catch (error) {
       lastError = error;
       console.error(`Overpass (${mirrorUrl}) falló en intento ${attempt}/${MAX_ATTEMPTS}:`, error.message);
-      if (attempt < MAX_ATTEMPTS) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-      }
     }
   }
   throw lastError ?? new Error("Overpass falló sin motivo claro");
@@ -151,7 +160,7 @@ async function getCell(gx, gz) {
     return pending;
   }
 
-  const fetchPromise = runQueued(() => fetchCell(gx, gz))
+  const fetchPromise = fetchCell(gx, gz)
     .then((features) => {
       memoryCache.set(key, features);
       fs.writeFile(filePath, JSON.stringify(features), (err) => {

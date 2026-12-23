@@ -169,7 +169,12 @@ API](https://overpass-api.de/) (OpenStreetMap) **en vivo**, por chunk de
   reintento de una celda rota al siguiente espejo en vez de insistir en el
   mismo. El principal (overpass-api.de) es el que más se satura fuera de
   Chetumal; los demás, operados por otra gente, suelen responder aunque el
-  principal esté dando 502.
+  principal esté dando 502. Cada espejo tiene su **propia cola** (en vez de
+  una sola cola global para los cuatro): así, si de golpe hacen falta
+  muchas celdas a la vez (p. ej. al teletransportarse a una zona nueva
+  lejos de Chetumal, como una ciudad grande), hasta 4 se atienden en
+  paralelo (una por espejo) en vez de formar una sola fila donde cada una
+  podía tardar varios minutos en llegarle su turno.
 - **Chetumal viene pre-cargado**: al arrancar, si la caché está vacía, el
   servidor la siembra de una vez con `public/data/chetumal/overview.geojson`
   (el dataset que ya se había generado antes a mano), así que el área que

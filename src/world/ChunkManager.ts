@@ -47,20 +47,31 @@ export class ChunkManager {
     const keepRadius = loadRadius + CHUNK_CONFIG.unloadMarginChunks;
     const now = performance.now();
 
+    // Pedidos del chunk donde está parado el jugador hacia afuera (no en
+    // orden de fila/columna): así, si hay varios por cargar a la vez (p.
+    // ej. recién teletransportado a una zona nueva), lo que rodea de
+    // inmediato al jugador llega primero en vez de esperar su turno detrás
+    // de chunks más lejanos que da la casualidad que se piden antes.
+    const offsets: Array<[number, number]> = [];
     for (let dz = -loadRadius; dz <= loadRadius; dz++) {
       for (let dx = -loadRadius; dx <= loadRadius; dx++) {
-        const cx = centerCx + dx;
-        const cz = centerCz + dz;
-        const key = chunkKey(cx, cz);
-        if (this.loaded.has(key) || this.pending.has(key)) {
-          continue;
-        }
-        const retryAt = this.retryAfter.get(key);
-        if (retryAt !== undefined && now < retryAt) {
-          continue;
-        }
-        this.loadChunk(cx, cz, key);
+        offsets.push([dx, dz]);
       }
+    }
+    offsets.sort(([ax, az], [bx, bz]) => Math.hypot(ax, az) - Math.hypot(bx, bz));
+
+    for (const [dx, dz] of offsets) {
+      const cx = centerCx + dx;
+      const cz = centerCz + dz;
+      const key = chunkKey(cx, cz);
+      if (this.loaded.has(key) || this.pending.has(key)) {
+        continue;
+      }
+      const retryAt = this.retryAfter.get(key);
+      if (retryAt !== undefined && now < retryAt) {
+        continue;
+      }
+      this.loadChunk(cx, cz, key);
     }
 
     for (const [key, chunk] of this.loaded) {
